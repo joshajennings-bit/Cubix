@@ -3,20 +3,21 @@
 // glow. A 2D canvas on top carries particles, numerals and symbols.
 const Render = (() => {
   const MAXR = 24, MAXC = 12, MAXG = 8, MAXRIP = 4;
-  const FR = .46, BH = .5, TILT = .56, FOV = 36 * Math.PI / 180;
+  let TILT = .56;
+  const FR = .46, BH = .5, FOV = 36 * Math.PI / 180;
   const COMMON = `
 precision highp float;
 uniform vec2 uRes, uCen, uBoard;
 uniform vec3 uRo, uFw, uRt, uUp;
 uniform float uF, uTime, uK, uIntro, uTop;
 uniform int uN, uCoreN, uGateN;
-uniform vec4 uRect[${MAXR}], uCol[${MAXR}], uPar[${MAXR}], uExt[${MAXR}];
+uniform vec4 uRect[${MAXR}], uCol[${MAXR}], uPar[${MAXR}], uExt[${MAXR}], uStud[${MAXR}];
 uniform vec4 uCore[${MAXC}]; uniform vec3 uCoreCol[${MAXC}];
 uniform vec4 uGate[${MAXG}], uGateCol[${MAXG}], uGateDir[${MAXG}];
 uniform vec4 uRip[${MAXRIP}]; uniform vec3 uRipCol[${MAXRIP}];
 uniform float uTrG, uTrT, uTrK; uniform vec2 uTrO, uTrD; uniform vec3 uTrA, uTrB;
 uniform vec3 uAmb[3];
-const float INSET = .055, RAD = .17, FR = .46, BH = .5, FH = .36, ER = .09;
+const float INSET = .035, RAD = .075, FR = .46, BH = .5, FH = .36, ER = .035, SR = .285, SH = .115;
 
 float sdBox(vec2 p, vec2 b){ vec2 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, q.y), 0.); }
 float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
@@ -27,32 +28,40 @@ float rectD(vec4 r, float s, vec2 p){ return sdBox(p - r.xy, max(r.zw - (INSET +
 float extr(float d2, float y, float h, float r){ vec2 w = vec2(d2 + r, abs(y - h * .5) - h * .5 + r); return min(max(w.x, w.y), 0.) + length(max(w, 0.)) - r; }
 `;
   const SCENE = COMMON + `
+vec2 studF(vec2 p, vec4 st){ return fract((p - st.xy) / st.z + vec2(mod(st.w, 2.), floor(st.w * .5)) * .5) - .5; }
+// one brick: the body plus the studs on top of it
+float brickD(vec3 p, float dg, vec4 ex, vec4 st){
+  float h = BH * ex.y, yl = p.y - ex.x, d = extr(dg, yl, h, ER);
+  if (st.w < 0. || yl < h - .06) return d;
+  float cyl = max(length(studF(p.xz, st)) * st.z - SR, abs(yl - h - SH * .5 + .02) - SH * .5 - .02);
+  return min(d, max(cyl, dg + .13));
+}
 float bodiesD(vec3 p){
-  float d = 1e3, cur = -1., dg = 1e3; vec4 ex = vec4(0.);
+  float d = 1e3, cur = -1., dg = 1e3; vec4 ex = vec4(0.), sg = vec4(0.);
   for (int i = 0; i < ${MAXR}; i++){
     if (i >= uN) break;
     float di = rectD(uRect[i], uPar[i].w, p.xz); float g = uCol[i].a;
-    if (g != cur){ if (cur >= 0.) d = min(d, extr(dg, p.y - ex.x, BH * ex.y, ER)); cur = g; dg = di; ex = uExt[i]; }
+    if (g != cur){ if (cur >= 0.) d = min(d, brickD(p, dg, ex, sg)); cur = g; dg = di; ex = uExt[i]; sg = uStud[i]; }
     else dg = smin(dg, di, cur == uTrG ? uK + uTrK : uK);
   }
-  if (cur >= 0.) d = min(d, extr(dg, p.y - ex.x, BH * ex.y, ER));
+  if (cur >= 0.) d = min(d, brickD(p, dg, ex, sg));
   vec2 hb = uBoard * .5;
   return max(d, sdBox(p.xz - hb, hb + FR - .02));
 }
 // nearest body in plan view, with everything needed to shade it
-void scene2(vec2 p, out float d, out vec3 col, out vec4 par, out vec4 ex, out float grp, out vec4 rc, out vec3 pool){
-  d = 1e3; col = vec3(0.); par = vec4(0.); ex = vec4(0., 1., 0., 0.); grp = -1.; rc = vec4(0., 0., 1., 1.); pool = vec3(0.);
-  float cur = -1., dg = 1e3, dmin = 1e3, gl = 0.; vec3 cg = vec3(0.); vec4 pg = vec4(0.), eg = vec4(0.), rg = vec4(0.);
+void scene2(vec2 p, out float d, out vec3 col, out vec4 par, out vec4 ex, out float grp, out vec4 rc, out vec3 pool, out vec4 st){
+  d = 1e3; col = vec3(0.); par = vec4(0.); ex = vec4(0., 1., 0., 0.); grp = -1.; rc = vec4(0., 0., 1., 1.); pool = vec3(0.); st = vec4(0., 0., 1., -1.);
+  float cur = -1., dg = 1e3, dmin = 1e3, gl = 0.; vec3 cg = vec3(0.); vec4 pg = vec4(0.), eg = vec4(0.), rg = vec4(0.), sg = vec4(0.);
   for (int i = 0; i < ${MAXR}; i++){
     if (i >= uN) break;
     float di = rectD(uRect[i], uPar[i].w, p); vec4 c = uCol[i];
     if (c.a != cur){
-      if (cur >= 0.){ pool += cg * gl * (1. - pg.y); if (dg < d){ d = dg; col = cg; par = pg; ex = eg; grp = cur; rc = rg; } }
-      cur = c.a; dg = di; dmin = di; cg = c.rgb; pg = uPar[i]; eg = uExt[i]; rg = uRect[i]; gl = 0.;
+      if (cur >= 0.){ pool += cg * gl * (1. - pg.y); if (dg < d){ d = dg; col = cg; par = pg; ex = eg; grp = cur; rc = rg; st = sg; } }
+      cur = c.a; dg = di; dmin = di; cg = c.rgb; pg = uPar[i]; eg = uExt[i]; rg = uRect[i]; sg = uStud[i]; gl = 0.;
     } else { dg = smin(dg, di, cur == uTrG ? uK + uTrK : uK); if (di < dmin){ dmin = di; rg = uRect[i]; } }
-    gl = max(gl, exp(-max(di, 0.) * 4.2) * (1. + uExt[i].z) / (1. + uExt[i].x * 3.));
+    gl = max(gl, exp(-max(di, 0.) * 4.2) * (.45 + uExt[i].z * 1.6) / (1. + uExt[i].x * 3.));
   }
-  if (cur >= 0.){ pool += cg * gl * (1. - pg.y); if (dg < d){ d = dg; col = cg; par = pg; ex = eg; grp = cur; rc = rg; } }
+  if (cur >= 0.){ pool += cg * gl * (1. - pg.y); if (dg < d){ d = dg; col = cg; par = pg; ex = eg; grp = cur; rc = rg; st = sg; } }
 }
 float plan(vec2 p, out vec3 col){
   float d = 1e3; col = vec3(0.);
@@ -159,8 +168,8 @@ void main(){
     bool onFloor = !hit && p.y < .02 && dOut < 0.;
     if (hit || onFloor){
       have = smoothstep(.0, -.03, dOut); tEnd = t;
-      float d2; vec3 bc; vec4 par, ex, rc; float grp; vec3 pool;
-      scene2(p.xz, d2, bc, par, ex, grp, rc, pool);
+      float d2; vec3 bc; vec4 par, ex, rc, st; float grp; vec3 pool;
+      scene2(p.xz, d2, bc, par, ex, grp, rc, pool, st);
       vec3 rip = ripples(p.xz), V = -rd, c;
       float dB = hit ? bodiesD(p) : 1., dFr = hit ? frameD(p) : 1.;
 
@@ -173,8 +182,15 @@ void main(){
         if (w.x > 0. && w.y > 0.) n = normalize(vec3(g2.x * w.x, sign(yl - h * .5) * w.y, g2.y * w.x));
         else if (w.x > w.y) n = vec3(g2.x, 0., g2.y);
         else { n = vec3(0., 1., 0.); top = 1.; }
-        float tt = clamp(-d2 / .40, 0., 1.);
-        n = normalize(n + vec3(g2.x, 0., g2.y) * top * (1. - tt) * (1. - tt) * .34);
+        float ao = 1.;
+        if (st.w >= 0.){
+          vec2 f = studF(p.xz, st); float r = length(f) * st.z; vec3 nr = vec3(f.x, 0., f.y) / max(length(f), 1e-4);
+          if (yl > h + .008){                                               // on a stud
+            float cap = smoothstep(h + SH - .03, h + SH - .005, yl);
+            n = normalize(mix(nr, vec3(0., 1., 0.) + nr * smoothstep(SR - .05, SR, r) * .7, cap)); top = cap;
+            ao = mix(.72, 1., smoothstep(h, h + SH * .7, yl));
+          } else if (top > .5 && d2 < -.12) ao = mix(.55, 1., smoothstep(SR, SR + .09, r));   // shadow gathered round each stud
+        }
         vec3 base = bc;
         if (grp == uTrG){
           float m = dot(uTrD, uTrD) > 0. ? abs(dot(p.xz - uTrO, uTrD)) : length(p.xz - uTrO);
@@ -186,29 +202,39 @@ void main(){
         float ndl = max(dot(n, Ld), 0.), fres = pow(1. - max(dot(n, V), 0.), 3.);
         vec3 R = reflect(rd, n);
         if (par.y > .5){
-          c = base * (.25 + .9 * ndl) + envMap(R) * (.05 + .35 * fres) + gateLight(p, n) * .5 + rip * .2;
+          c = base * (.20 + .95 * ndl) + envMap(R) * (.04 + .40 * fres) + gateLight(p, n) * .5 + rip * .2;
+          c += vec3(1.) * pow(max(dot(n, normalize(Ld + V)), 0.), 90.) * .5;
           c += mix(uAmb[0], uAmb[1], .5) * smoothstep(.03, .0, abs(d2 + .13)) * top * .35;
         } else {
-          vec3 rr = refract(rd, n, .74);
-          vec2 pf = p.xz + rr.xz / max(-rr.y, .25) * max(yl, 0.);
-          vec3 under = floorCol(pf);
-          float depth = clamp(yl / h, 0., 1.);
-          c = base * (.14 + .55 * ndl);
-          c += base * (under * 7. + .02) * .5;
-          c += base * (.10 + .30 * fres + (1. - depth) * .30 * (1. - top)) * (1. + ex.z * 1.6);
-          c += base * (vnoise(pf * 3. + uTime * .3) - .5) * .16;
-          for (int i = 0; i < ${MAXC}; i++){
-            if (i >= uCoreN) break; vec4 k = uCore[i]; if (k.w != grp) continue;
-            vec2 pc = p.xz + rr.xz / max(-rr.y, .25) * max(yl - h * .45, 0.);
-            float dc = sdBox(pc - k.xy, vec2(k.z - .08)) - .08;
-            float m2 = smoothstep(.02, -.02, dc);
-            c = mix(c * (1. - .5 * smoothstep(.10, 0., dc)), uCoreCol[i] * (.95 + .25 * sin(uTime * 3.)) + vec3(.10), m2);
-            c += uCoreCol[i] * exp(-max(dc, 0.) * 9.) * .22;
+          float ndh = max(dot(n, normalize(Ld + V)), 0.);
+          if (par.x > .5){                                                   // clear brick with a core inside
+            vec3 rr = refract(rd, n, .74);
+            vec2 pf = p.xz + rr.xz / max(-rr.y, .25) * max(yl, 0.);
+            vec3 under = floorCol(pf);
+            float depth = clamp(yl / h, 0., 1.);
+            c = base * (.14 + .55 * ndl);
+            c += base * (under * 7. + .02) * .5;
+            c += base * (.10 + .30 * fres + (1. - depth) * .30 * (1. - top)) * (1. + ex.z * 1.6);
+            c += base * (vnoise(pf * 3. + uTime * .3) - .5) * .16;
+            for (int i = 0; i < ${MAXC}; i++){
+              if (i >= uCoreN) break; vec4 k = uCore[i]; if (k.w != grp) continue;
+              vec2 pc = p.xz + rr.xz / max(-rr.y, .25) * max(yl - h * .45, 0.);
+              float dc = sdBox(pc - k.xy, vec2(k.z - .08)) - .08;
+              float m2 = smoothstep(.02, -.02, dc);
+              c = mix(c * (1. - .5 * smoothstep(.10, 0., dc)), uCoreCol[i] * (.95 + .25 * sin(uTime * 3.)) + vec3(.10), m2);
+              c += uCoreCol[i] * exp(-max(dc, 0.) * 9.) * .22;
+            }
+            c += envMap(R) * (.10 + .60 * fres) + vec3(1.) * pow(ndh, 160.) * 1.2;
+          } else {                                                           // solid ABS-style plastic
+            c = base * (.07 + .88 * ndl) + base * base * .04;
+            c += base * (1. - ndl) * max(n.y, 0.) * .10;
+            c *= ao;
+            c += envMap(R) * (.035 + .50 * fres) * mix(.6, 1., ao);
+            c += vec3(1.) * (pow(ndh, 190.) * 1.25 + pow(ndh, 22.) * .06);
           }
-          c += envMap(R) * (.07 + .55 * fres);
-          c += vec3(1.) * pow(max(dot(n, normalize(Ld + V)), 0.), 140.) * 1.3;
+          c += base * ex.z * .55;
           float sw = dot(p.xz, vec2(.707)) - mod(uTime * 2.4, 18.) + 3.;
-          c += (vec3(.4) + base) * exp(-sw * sw * 5.) * .10;
+          c += (vec3(.4) + base) * exp(-sw * sw * 5.) * .07;
           c += gateLight(p, n) * .45 + rip * .3;
           c += (vec3(.10) + base * .30) * par.z * (.7 + .3 * sin(uTime * 6.));
         }
@@ -227,7 +253,7 @@ void main(){
         c *= 1. - .55 * sh;
         c *= 1. - .50 * exp(-max(d2, 0.) * 11.) / (1. + ex.x * 6.);
         c *= 1. - .45 * smoothstep(.20, 0., -dIn);
-        c += pool * .040 * (.6 + .4 * smoothstep(0., .3, d2));
+        c += pool * .050 * (.6 + .4 * smoothstep(0., .3, d2));
         vec2 rs = rd.xz / max(-rd.y, .2); vec3 rc1, rc2;
         float r1 = plan(p.xz + rs * .14, rc1), r2 = plan(p.xz + rs * .40, rc2);
         float fr = .22 + .5 * pow(1. - max(-rd.y, 0.), 3.);
@@ -282,7 +308,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
   const trans = { g: -1, t: 0, k0: 0, o: [0, 0], d: [0, 0], a: [0, 0, 0], b: [0, 0, 0], body: null };
   let amb = [[.6, .2, .9], [.1, .4, 1], [1, .4, .1]], intro = 1, overlay = null;
 
-  const fR = new Float32Array(MAXR * 4), fC = new Float32Array(MAXR * 4), fP = new Float32Array(MAXR * 4), fE = new Float32Array(MAXR * 4);
+  const fR = new Float32Array(MAXR * 4), fC = new Float32Array(MAXR * 4), fP = new Float32Array(MAXR * 4), fE = new Float32Array(MAXR * 4), fS = new Float32Array(MAXR * 4);
   const fK = new Float32Array(MAXC * 4), fKC = new Float32Array(MAXC * 3);
   const fG = new Float32Array(MAXG * 4), fGC = new Float32Array(MAXG * 4), fGD = new Float32Array(MAXG * 4);
   const fRip = new Float32Array(MAXRIP * 4), fRipC = new Float32Array(MAXRIP * 3), fAmb = new Float32Array(9);
@@ -310,7 +336,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
     try {
       gl = cv.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
       if (!gl) throw new Error('no webgl');
-      P.scene = program(SCENE, ['uRes', 'uCen', 'uBoard', 'uRo', 'uFw', 'uRt', 'uUp', 'uF', 'uTime', 'uK', 'uIntro', 'uTop', 'uN', 'uCoreN', 'uGateN', 'uRect', 'uCol', 'uPar', 'uExt',
+      P.scene = program(SCENE, ['uRes', 'uCen', 'uBoard', 'uRo', 'uFw', 'uRt', 'uUp', 'uF', 'uTime', 'uK', 'uIntro', 'uTop', 'uN', 'uCoreN', 'uGateN', 'uRect', 'uCol', 'uPar', 'uExt', 'uStud',
         'uCore', 'uCoreCol', 'uGate', 'uGateCol', 'uGateDir', 'uRip', 'uRipCol', 'uTrG', 'uTrT', 'uTrK', 'uTrO', 'uTrD', 'uTrA', 'uTrB', 'uAmb']);
       P.bright = program(BRIGHT, ['uT', 'uPx']); P.blur = program(BLUR, ['uT', 'uPx', 'uDir']); P.final = program(FINAL, ['uA', 'uB', 'uPx', 'uTime']);
       const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -318,7 +344,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       ok = true;
     } catch (e) { console.error('renderer', e); ok = false; }
-    scale = Math.min(window.devicePixelRatio || 1, 1.5);
+    scale = Math.min(window.devicePixelRatio || 1, 2);
     resize();
     return ok;
   }
@@ -450,11 +476,13 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
         if (b === trans.body) trans.g = grp;
         const sx = b.scale * (1 + b.sqx), sy = b.scale * (1 + b.sqy), cx = b.cx + b.ox + b.jx, cy = b.cy + b.oy + b.jy;
         const lift = Math.max(0, b.lift + b.selT * .07 + b.hop), hs = Math.max(.2, (b.matte ? .86 : 1) * b.scale * (1 - (b.sqx + b.sqy) * .55));
-        top = Math.max(top, lift + BH * hs + .1);
+        top = Math.max(top, lift + BH * hs + .24);
+        const code = b.matte ? -1 : (b.cx % 1 ? 1 : 0) + (b.cy % 1 ? 2 : 0);
         for (const r of b.rects) { if (n >= MAXR) break;
           fR[n * 4] = cx + (r.x - b.cx) * sx; fR[n * 4 + 1] = cy + (r.y - b.cy) * sy; fR[n * 4 + 2] = r.hw * sx; fR[n * 4 + 3] = r.hh * sy;
           fC[n * 4] = b.col[0]; fC[n * 4 + 1] = b.col[1]; fC[n * 4 + 2] = b.col[2]; fC[n * 4 + 3] = grp;
-          fP[n * 4] = 1; fP[n * 4 + 1] = b.matte; fP[n * 4 + 2] = b.selT; fP[n * 4 + 3] = Math.max(.001, Math.min(sx, sy));
+          fS[n * 4] = cx; fS[n * 4 + 1] = cy; fS[n * 4 + 2] = Math.max(.001, Math.min(sx, sy)); fS[n * 4 + 3] = code;
+          fP[n * 4] = b.core ? 1 : 0; fP[n * 4 + 1] = b.matte; fP[n * 4 + 2] = b.selT; fP[n * 4 + 3] = Math.max(.001, Math.min(sx, sy));
           fE[n * 4] = lift; fE[n * 4 + 1] = hs; fE[n * 4 + 2] = b.glow + b.selT * .35; fE[n * 4 + 3] = 0; n++; }
         if (b.core) for (const c of b.cells) { if (kn >= MAXC) break;
           fK[kn * 4] = cx + (c[0] + .5 - b.cx) * sx; fK[kn * 4 + 1] = cy + (c[1] + .5 - b.cy) * sy; fK[kn * 4 + 2] = .2 * Math.min(sx, sy); fK[kn * 4 + 3] = grp;
@@ -473,7 +501,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
       gl.uniform3fv(u.uRo, cam.ro); gl.uniform3fv(u.uFw, cam.fw); gl.uniform3fv(u.uRt, cam.rt); gl.uniform3fv(u.uUp, cam.up);
       gl.uniform1f(u.uTime, time % 3600); gl.uniform1f(u.uK, .05); gl.uniform1f(u.uIntro, intro); gl.uniform1f(u.uTop, top);
       gl.uniform1i(u.uN, n); gl.uniform1i(u.uCoreN, kn); gl.uniform1i(u.uGateN, Math.min(gates.length, MAXG));
-      gl.uniform4fv(u.uRect, fR); gl.uniform4fv(u.uCol, fC); gl.uniform4fv(u.uPar, fP); gl.uniform4fv(u.uExt, fE);
+      gl.uniform4fv(u.uRect, fR); gl.uniform4fv(u.uCol, fC); gl.uniform4fv(u.uPar, fP); gl.uniform4fv(u.uExt, fE); gl.uniform4fv(u.uStud, fS);
       gl.uniform4fv(u.uCore, fK); gl.uniform3fv(u.uCoreCol, fKC);
       gl.uniform4fv(u.uGate, fG); gl.uniform4fv(u.uGateCol, fGC); gl.uniform4fv(u.uGateDir, fGD);
       gl.uniform4fv(u.uRip, fRip); gl.uniform3fv(u.uRipCol, fRipC);
@@ -512,7 +540,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 
-  return { init, resize, setLevel, layout, addBody, removeBody, body, bodies, gates, shape, squash, knock, ripple, burst, shakeBy, startTrans, frame, project, pick, BH,
+  return { init, resize, setLevel, setTilt(t) { TILT = t; }, layout, addBody, removeBody, body, bodies, gates, shape, squash, knock, ripple, burst, shakeBy, startTrans, frame, project, pick, BH,
     lean(x, y) { lean.tx = x; lean.ty = y; },
     set intro(v) { intro = v; }, get intro() { return intro; }, set overlay(f) { overlay = f; }, set level(v) { L = v; }, get ok() { return ok; }, get scale() { return scale; },
     get count() { return bodies.reduce((a, b) => a + b.rects.length, 0); } };

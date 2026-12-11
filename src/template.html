@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>__NAME__</title>
-<meta name="claude:search" content="__NAME__ is a colour-block sliding puzzle game for phones. Swipe blocks so they slide across a grid and leave through gates of their own colour; red, yellow and blue blocks mix into new colours when they collide, gates fill up after a set number of squares, and some blocks have a shell to peel. Real-time lit, glossy gel blocks on a dark glowing board with particle effects and synthesised sound; 28 levels, hints, undo and star ratings.">
+<meta name="claude:search" content="__NAME__ is a colour-block sliding puzzle game for phones. Swipe blocks so they slide across a grid and leave through gates of their own colour; red, yellow and blue blocks mix into new colours when they collide, gates fill up after a set number of squares, and some blocks have a shell to peel. Real-time lit, 3D toy bricks on a dark glowing board with particle effects and synthesised sound; hundreds of levels, hints, undo and star ratings.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -32,29 +32,39 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
   -webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4)}
 
 /* Home */
-#home{overflow-y:auto;-webkit-overflow-scrolling:touch}
-.logo{margin:7vh 0 0;font-weight:900;font-size:clamp(56px,18vw,90px);line-height:1.02;letter-spacing:-.025em}
-.logo span{display:inline-block;background:linear-gradient(180deg,var(--hi) 8%,var(--c) 48%,var(--lo) 96%);-webkit-background-clip:text;background-clip:text;color:transparent;
-  -webkit-text-stroke:0;filter:drop-shadow(0 0 16px var(--gl)) drop-shadow(0 4px 0 rgba(0,0,0,.45));animation:bob 3.6s ease-in-out infinite;animation-delay:calc(var(--i)*-.37s)}
-@keyframes bob{50%{transform:translateY(-5px)}}
-.lede{margin:16px 0 0;font-size:18px;line-height:1.4;color:var(--mute);font-weight:600;max-width:22em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#home{justify-content:center}
+#logoStage{flex:0 0 auto;height:min(58vw,270px);margin:0 0 6px;touch-action:none;background:radial-gradient(60% 46% at 50% 56%,rgba(190,120,255,.20),transparent 70%)}
+.homeUI{padding-bottom:6px}
+.lede{margin:0 0 18px;font-size:17px;line-height:1.4;color:var(--mute);font-weight:600;text-align:center;text-wrap:balance;text-shadow:0 1px 10px rgba(0,0,0,.7)}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;padding:0 22px;border-radius:19px;font-weight:800;font-size:18px;transition:transform .08s}
 .btn:active{transform:scale(.96)}
 .btn.go{color:#2A1500;background:linear-gradient(180deg,#FFE27A,#FFC61A 45%,#FF9A1A);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 34px rgba(255,170,30,.45),0 8px 22px rgba(0,0,0,.35)}
-#play{margin-top:26px;width:100%;min-height:64px;font-size:21px}
-.chapter{margin-top:34px}
+#play{width:100%;min-height:70px;font-size:24px;letter-spacing:.01em;animation:beat 2.4s ease-in-out infinite}
+@keyframes beat{50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 60px rgba(255,170,30,.8),0 8px 22px rgba(0,0,0,.35);transform:scale(1.015)}}
+.prog{border-radius:19px;padding:13px 16px 14px;margin-bottom:12px}
+.prog div{display:flex;justify-content:space-between;font-weight:800;font-size:15px}
+.prog div span:last-child{color:var(--y)}
+.prog i{display:block;height:8px;border-radius:4px;background:rgba(0,0,0,.4);margin-top:9px;overflow:hidden}
+.prog i b{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--r),var(--o),var(--y),var(--g),var(--b),var(--p));box-shadow:0 0 12px rgba(255,255,255,.5);min-width:8px}
+.row2{display:flex;gap:10px;margin-top:12px}
+.row2 .btn{flex:1;font-size:16px}
+/* Levels */
+#levels{overflow-y:auto;-webkit-overflow-scrolling:touch}
+#levels .hud{position:sticky;top:0;z-index:2;margin-bottom:4px}
+.chapter{margin-top:26px}
 .chapter h2{margin:0;font-size:22px;font-weight:800}
 .chapter p{margin:2px 0 12px;color:var(--mute);font-size:15px;font-weight:600}
 .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-.tile{aspect-ratio:1;border-radius:17px;font-weight:800;font-size:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:transform .08s}
+.tile{background:rgba(255,255,255,.085);box-shadow:inset 0 1px 0 rgba(255,255,255,.16);aspect-ratio:1;border-radius:17px;font-weight:800;font-size:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:transform .08s}
 .tile:active{transform:scale(.93)}
-.tile[disabled]{background:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.09);color:rgba(255,255,255,.22);-webkit-backdrop-filter:none;backdrop-filter:none}
+.tile[disabled]{background:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.09);color:rgba(255,255,255,.22)}
 .tile.next{color:#2A1500;background:linear-gradient(180deg,#FFE27A,#FFC61A 45%,#FF9A1A);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 26px rgba(255,170,30,.5)}
 .pips{display:flex;gap:3px;height:7px}
 .pips i{width:7px;height:7px;border-radius:50%;background:rgba(0,0,0,.3)}
 .pips i.on{background:var(--y);box-shadow:0 0 8px var(--y)}
-.opts{display:flex;gap:10px;margin:36px 0 20px}
+.opts{display:flex;gap:10px;margin:12px 0 4px}
 .opt{flex:1;min-height:52px;border-radius:17px;font-weight:700;font-size:15px;color:var(--mute);display:flex;align-items:center;justify-content:center;gap:9px}
 .opt i{width:32px;height:19px;border-radius:10px;background:rgba(0,0,0,.4);position:relative;transition:background .15s}
 .opt i::after{content:"";position:absolute;left:2.5px;top:2.5px;width:14px;height:14px;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}
@@ -104,8 +114,8 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 @keyframes fade{from{opacity:0}}
 @keyframes rise{from{transform:translateY(60px) scale(.94);opacity:0}}
 @keyframes pop{from{transform:scale(.1) rotate(-40deg);opacity:0}}
-@media (prefers-reduced-motion:reduce){.veil,.card,.stars svg.on,.logo span{animation:none}}
-@media (min-height:760px){.logo{margin-top:10vh}}
+@media (prefers-reduced-motion:reduce){.veil,.card,.stars svg.on,#play{animation:none}}
+
 </style>
 </head>
 <body>
@@ -113,16 +123,28 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 <canvas id="fx"></canvas>
 
 <section id="home" class="screen">
-  <div class="wrap">
-    <h1 class="logo" id="logo" aria-label="__NAME__"></h1>
-    <p class="lede">Slide colour blocks out through their gates. Mix them, pack them, peel them.</p>
+  <h1 class="sr">__NAME__</h1>
+  <div id="logoStage" aria-hidden="true"></div>
+  <div class="wrap homeUI">
+    <p class="lede">Slide the bricks out through their gates. Fuse them, pack them, crack them open.</p>
+    <div class="prog glass"><div><span id="progLv"></span><span id="progSt"></span></div><i><b id="progBar"></b></i></div>
     <button class="btn go" id="play"></button>
-    <div id="chapters"></div>
+    <div class="row2">
+      <button class="btn glass" id="openLevels">All levels</button>
+    </div>
     <div class="opts">
       <button class="opt glass" id="optSound" aria-pressed="true"><i></i>Sound</button>
       <button class="opt glass" id="optSym" aria-pressed="false"><i></i>Colour symbols</button>
     </div>
   </div>
+</section>
+
+<section id="levels" class="screen" hidden>
+  <div class="wrap hud">
+    <button class="icon glass" id="lvBack" aria-label="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg></button>
+    <div class="where"><b>Levels</b><span id="lvSum"></span></div>
+  </div>
+  <div class="wrap" id="chapters"></div>
 </section>
 
 <section id="game" class="screen" hidden>
@@ -167,26 +189,30 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 const NAME = "__NAME__";
 const LEVELS = /*__LEVELS__*/[];
 const CHAPTERS = [
-  { name: 'Slide', blurb: 'Get every block to the gate of its colour.' },
-  { name: 'Mix',   blurb: 'Two colours go in, one comes out.' },
-  { name: 'Pack',  blurb: 'Gates fill up, so choose what goes where.' },
-  { name: 'Peel',  blurb: 'Shell first, core second.' },
+  { name: 'First Slides', blurb: 'Get every brick to the gate of its colour.' },
+  { name: 'Fusion',       blurb: 'Two colours go in, one comes out.' },
+  { name: 'Deep Fusion',  blurb: 'More bricks, fewer safe places to park them.' },
+  { name: 'Tight Fit',    blurb: 'Gates fill up, so choose what goes where.' },
+  { name: 'Full House',   blurb: 'Every square of every gate counts.' },
+  { name: 'Shells',       blurb: 'Shell first, core second.' },
+  { name: 'Cores',        blurb: 'What is inside decides where it ends up.' },
+  { name: 'Master Build', blurb: 'Everything at once.' },
 ];
-const TIPS = [
-  ['Swipe a block. It slides until something stops it, and leaves through a gate of its own colour.',
-   'A block only fits through a gate that is at least as wide as the block.'],
-  ['Slide red into blue and they fuse into one purple block. Only red, yellow and blue mix.',
-   'Mixed colours never mix again, so they make safe bumpers.'],
-  ['The number on a gate is how many squares it still takes. At zero it seals.'],
-  ['A block with a core sheds its shell at the gate. The core stays behind as a new block.'],
-];
+const TIPS = {
+  0: ['Swipe a brick. It slides until something stops it, and leaves through a gate of its own colour.',
+      'A brick only fits through a gate that is at least as wide as the brick.'],
+  1: ['Slide red into blue and they fuse into one purple brick. Only red, yellow and blue mix.',
+      'Mixed colours never mix again, so they make safe bumpers.'],
+  3: ['The number on a gate is how many squares it still takes. At zero it seals.'],
+  5: ['A clear brick with a core sheds its shell at the gate. The core stays behind as a new brick.'],
+};
 const COL = { r:'#FF3B4E', y:'#FFC61A', b:'#2E7BFF', o:'#FF7A1A', g:'#1FD67A', p:'#A44BFF' };
 const HI  = { r:'#FFA3AC', y:'#FFF0A8', b:'#9CC4FF', o:'#FFC08F', g:'#9CF5C8', p:'#D9B0FF' };
 const LO  = { r:'#B3122A', y:'#D98A00', b:'#1244B8', o:'#C24A00', g:'#0C8F4D', p:'#6A1FC2' };
 const lin = hex => [1, 3, 5].map(i => Math.pow(parseInt(hex.substr(i, 2), 16) / 255, 2.2));
 const LIN = {}; for (const k in COL) LIN[k] = lin(COL[k]);
 const SPARK = {}; for (const k in COL) SPARK[k] = [1, 3, 5].map(i => parseInt(COL[k].substr(i, 2), 16) / 255);
-const STUD = [.075, .058, .13], WHITE = [1, 1, 1];
+const STUD = [.11, .10, .16], WHITE = [1, 1, 1];
 const DARK_TEXT = { y:1, o:1, g:1 };
 const GLYPH = {
   r:'M0,-13A13,13 0 1 1 0,13A13,13 0 1 1 0,-13Z', y:'M0,-14L14,11H-14Z', b:'M-11,-11H11V11H-11Z',
@@ -198,7 +224,7 @@ const $ = id => document.getElementById(id);
 const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- saved progress ---------- */
-const KEY = 'huechute.v1';
+const KEY = 'cubix.v1';
 let save = { stars: [], sound: true, symbols: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 if (!Array.isArray(save.stars)) save.stars = [];
@@ -208,27 +234,64 @@ const nextLevel = () => { for (let i = 0; i < LEVELS.length; i++) if (!save.star
 Sfx.on = save.sound;
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) window.addEventListener(ev, Sfx.unlock, true);
 
-/* ---------- home ---------- */
+/* ---------- home, with the logo built from bricks ---------- */
+const FONT = { C: ['111', '100', '100', '100', '111'], U: ['101', '101', '101', '101', '111'], B: ['110', '101', '110', '101', '110'],
+               I: ['111', '010', '010', '010', '111'], X: ['101', '101', '010', '101', '101'] };
+const TITLE = { w: 19, h: 5, blocks: [...'CUBIX'].map((ch, i) => { const cells = [];
+    FONT[ch].forEach((row, y) => [...row].forEach((v, x) => { if (v === '1') cells.push([i * 4 + x, y]); })); return { c: 'rygbp'[i], cells }; }),
+  gates: [{ side: 'U', at: 1, len: 3, c: 'p' }, { side: 'U', at: 12, len: 2, c: 'y' }, { side: 'D', at: 5, len: 2, c: 'b' }, { side: 'D', at: 14, len: 3, c: 'r' },
+          { side: 'L', at: 1, len: 2, c: 'g' }, { side: 'R', at: 2, len: 2, c: 'o' }] };
+let atHome = false, screen = 'home';
+function dropIn(o, delay, c, n, my) {
+  o.lift = 9;
+  setTimeout(() => { if (my !== runId) return; o.lift = 3.2; Sfx.appear(n);
+    tween(300, p => { o.lift = 3.2 * (1 - p * p); }).then(() => { if (my !== runId) return; o.lift = 0; o.vqx = o.vqy = 3.8; o.glow = 1;
+      Sfx.clack(.34, o.cells.length); Render.burst(o.cx, o.cy, { n: Math.round(8 * FXN), col: [SPARK[c], [.8, .75, 1]], speed: 2.6, life: .4, size: .1, h: .05, jit: .8 });
+      Render.ripple(o.cx, o.cy, LIN[c].map(v => v * .8), .5); }); }, delay);
+}
+function homeScene() {
+  runId++; atHome = true; L = TITLE; Render.setTilt(.34);
+  Render.setLevel(TITLE, TITLE.gates.map(g => Object.assign(gateGeom(g), { col: LIN[g.c], I: 0, target: 1, open: 1 })), [LIN.p, LIN.b, LIN.r]);
+  fit();
+  TITLE.blocks.forEach((b, i) => dropIn(Render.addBody({ id: i, cells: b.cells, col: LIN[b.c], c: b.c }), 350 + i * 170, b.c, i * 2, runId));
+  Render.intro = 0; tween(600, p => { Render.intro = p; });
+}
+setInterval(() => {                                                    // the logo never sits still
+  if (!atHome || document.hidden || !Render.bodies.length) return;
+  const b = Render.bodies[(Math.random() * Render.bodies.length) | 0]; if (b.lift > 0) return;
+  b.vhop += 2.6; b.glow = 1.4; b.vqx += 1.2; b.vqy += 1.2;
+  Render.burst(b.cx, b.cy, { n: Math.round(6 * FXN), col: [SPARK[b.c], WHITE], speed: 2.4, up: 2.5, life: .7, size: .22, jit: 1.6 });
+}, 1500);
 function drawHome() {
-  const cols = ['r', 'o', 'y', 'g', 'b', 'p'];
-  let n = 0;
-  $('logo').innerHTML = NAME.split(' ').map(word =>
-    '<div>' + [...word].map(ch => { const c = cols[n % 6]; return `<span style="--c:${COL[c]};--hi:${HI[c]};--lo:${LO[c]};--gl:${COL[c]}88;--i:${n++}">${ch}</span>`; }).join('') + '</div>').join('');
-  const nx = nextLevel();
-  $('play').textContent = nx < 0 ? 'Play again from level 1' : nx === 0 ? 'Play' : 'Play level ' + (nx + 1);
+  const nx = nextLevel(), done = LEVELS.filter((l, i) => save.stars[i] > 0).length, st = save.stars.reduce((a, b) => a + (b || 0), 0);
+  $('play').textContent = nx < 0 ? 'Play again' : nx === 0 ? 'Play' : 'Continue: level ' + (nx + 1);
+  $('progLv').textContent = done + ' of ' + LEVELS.length + ' levels cleared';
+  $('progSt').textContent = '\u2605 ' + st;
+  $('progBar').style.width = (100 * done / LEVELS.length) + '%';
+  $('optSound').setAttribute('aria-pressed', save.sound);
+  $('optSym').setAttribute('aria-pressed', save.symbols);
+}
+function drawLevels() {
+  const nx = nextLevel(), st = save.stars.reduce((a, b) => a + (b || 0), 0);
+  $('lvSum').textContent = st + ' of ' + LEVELS.length * 3 + ' stars';
   let html = '';
   CHAPTERS.forEach((c, ci) => {
     const tiles = LEVELS.map((l, i) => [l, i]).filter(x => x[0].ch === ci).map(([l, i]) => {
       const s = save.stars[i] || 0, open = unlocked(i);
-      return `<button class="tile glass${i === nx ? ' next' : ''}" data-lv="${i}" ${open ? '' : 'disabled'} aria-label="Level ${i + 1}${s ? ', ' + s + ' of 3 stars' : open ? '' : ', locked'}">${i + 1}<span class="pips">${[1, 2, 3].map(k => `<i class="${s >= k ? 'on' : ''}"></i>`).join('')}</span></button>`;
+      return `<button class="tile${i === nx ? ' next' : ''}" data-lv="${i}" ${open ? '' : 'disabled'} aria-label="Level ${i + 1}${s ? ', ' + s + ' of 3 stars' : open ? '' : ', locked'}">${i + 1}<span class="pips">${[1, 2, 3].map(k => `<i class="${s >= k ? 'on' : ''}"></i>`).join('')}</span></button>`;
     }).join('');
     if (tiles) html += `<div class="chapter"><h2>${c.name}</h2><p>${c.blurb}</p><div class="tiles">${tiles}</div></div>`;
   });
-  $('chapters').innerHTML = html;
-  $('optSound').setAttribute('aria-pressed', save.sound);
-  $('optSym').setAttribute('aria-pressed', save.symbols);
+  $('chapters').innerHTML = html + '<div style="height:24px"></div>';
+  const t = $('chapters').querySelector('.next'); if (t) setTimeout(() => t.scrollIntoView({ block: 'center' }), 0);
 }
-function show(which) { $('home').hidden = which !== 'home'; $('game').hidden = which !== 'game'; if (which === 'home') Render.level = null; }
+function show(which) {
+  screen = which;
+  for (const id of ['home', 'levels', 'game']) $(id).hidden = which !== id;
+  if (which === 'home') { drawHome(); homeScene(); }
+  else if (which === 'levels') { runId++; atHome = false; Render.level = null; drawLevels(); }
+  else atHome = false;
+}
 
 /* ---------- game state ---------- */
 let cur = 0, L = null, S = null, hist = [], moves = 0, busy = false, won = false, sel = null, hintMv = null, pending = null, exits = 0, runId = 0;
@@ -242,8 +305,8 @@ function gateGeom(g) {
   return { x: L.w + FR / 2 - .02, y: mid, hw: hh, hh: hw, dx: 1, dy: 0 };
 }
 function fit() {
-  if (!L) return;
-  const r = $('stage').getBoundingClientRect();
+  if (!L || screen === 'levels') return;
+  const r = $(atHome ? 'logoStage' : 'stage').getBoundingClientRect();
   Render.layout({ left: r.left, top: r.top, width: r.width, height: r.height });
 }
 function buildBodies(animate) {
@@ -251,11 +314,7 @@ function buildBodies(animate) {
   (L.walls || []).forEach((c, i) => Render.addBody({ id: 'w' + i, cells: [c], col: STUD, matte: 1 }));
   S.blocks.forEach((b, i) => {
     const o = Render.addBody({ id: b.id, cells: b.cells, col: LIN[b.c], core: b.k ? LIN[b.k] : null, c: b.c });
-    if (animate) { o.lift = 9; const my = runId;                       // blocks fall in from above, one after another
-      setTimeout(() => { if (my !== runId) return; o.lift = 3.2; Sfx.appear(i);
-        tween(300, p => { o.lift = 3.2 * (1 - p * p); }).then(() => { if (my !== runId) return; o.lift = 0; o.vqx = o.vqy = 3.8; o.glow = 1;
-          Sfx.clack(.34, b.cells.length); Render.burst(o.cx, o.cy, { n: Math.round(8 * FXN), col: [SPARK[b.c], [.8, .75, 1]], speed: 2.6, life: .4, size: .1, h: .05, jit: .8 });
-          Render.ripple(o.cx, o.cy, LIN[b.c].map(v => v * .8), .5); }); }, 260 + i * 90); }
+    if (animate) dropIn(o, 260 + i * 90, b.c, i, runId);
   });
   Render.gates.forEach((g, i) => { g.capped = S.caps[i] !== -1; g.target = S.caps[i] === 0 ? .1 : 1; if (!animate) { g.I = g.target; g.open = g.target > .5 ? 1 : 0; } });
   markSel();
@@ -264,11 +323,12 @@ function markSel() { for (const b of Render.bodies) b.sel = (!won && b.id === se
 
 function start(i) {
   runId++;
-  cur = i; L = LEVELS[i]; S = Engine.init(L); hist = []; moves = 0; busy = false; won = false; sel = null; hintMv = null; pending = null; exits = 0;
+  atHome = false; Render.setTilt(.56); screen = 'game'; cur = i; L = LEVELS[i]; S = Engine.init(L); hist = []; moves = 0; busy = false; won = false; sel = null; hintMv = null; pending = null; exits = 0;
   $('veil').hidden = true;
   $('lvName').textContent = 'Level ' + (i + 1);
   $('lvChapter').textContent = CHAPTERS[L.ch].name;
   $('par').textContent = 'best ' + L.par;
+  L = LEVELS[i];
   const first = LEVELS.findIndex(l => l.ch === L.ch);
   $('tip').textContent = (TIPS[L.ch] || [])[i - first] || '';
   $('legend').hidden = L.ch < 1;
@@ -413,6 +473,7 @@ const P2 = {}; for (const k in GLYPH) P2[k] = new Path2D(GLYPH[k]);
 function glyph(ctx, c, x, y, px, alpha) { ctx.save(); ctx.translate(x, y); ctx.scale(px / 100, px / 100); ctx.globalAlpha = alpha == null ? 1 : alpha;
   ctx.lineJoin = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(16,8,28,.75)'; ctx.stroke(P2[c]); ctx.fillStyle = '#fff'; ctx.fill(P2[c]); ctx.restore(); }
 Render.overlay = (ctx, time) => {
+  if (atHome || !S) return;
   const now = performance.now(), a = Render.intro;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   L.gates.forEach((g, i) => {
@@ -469,8 +530,14 @@ function blockAt(e) {
   }
   return null;
 }
+$('logoStage').addEventListener('pointerdown', e => {                  // poke the logo
+  if (!atHome) return;
+  for (const hgt of [Render.BH, Render.BH * .5, 0]) { const [px, pz] = Render.pick(e.clientX, e.clientY, hgt), x = Math.floor(px), y = Math.floor(pz);
+    const b = Render.bodies.find(o => o.cells.some(c => c[0] === x && c[1] === y));
+    if (b) { b.vhop += 3.4; b.glow = 2; b.vqx += 2; b.vqy += 2; Sfx.clink(.8, 3); Render.burst(b.cx, b.cy, { n: Math.round(14 * FXN), col: [SPARK[b.c], WHITE], speed: 4, up: 4, life: .8, size: .3, jit: 1.5 }); return; } }
+});
 $('stage').addEventListener('pointerdown', e => {
-  if (won || !L) return;
+  if (won || !L || atHome) return;
   const id = blockAt(e); if (id == null) return;
   e.preventDefault();
   drag = { id, x: e.clientX, y: e.clientY, pid: e.pointerId };
@@ -484,12 +551,12 @@ window.addEventListener('pointermove', e => {
   drag = null; doMove(id, d);
 });
 window.addEventListener('pointerup', () => { drag = null; Render.lean(0, 0); });
-window.addEventListener('pointermove', e => { if (!$('game').hidden && !reduced) Render.lean((e.clientX / innerWidth - .5) * .16, (e.clientY / innerHeight - .5) * .07); });
+window.addEventListener('pointermove', e => { if ($('levels').hidden && !reduced) Render.lean((e.clientX / innerWidth - .5) * .16, (e.clientY / innerHeight - .5) * .07); });
 window.addEventListener('pointercancel', () => { drag = null; });
 document.addEventListener('touchmove', e => { if (!$('game').hidden) e.preventDefault(); }, { passive: false });
 document.addEventListener('gesturestart', e => e.preventDefault());
 window.addEventListener('keydown', e => {
-  if ($('game').hidden) return;
+  if ($('game').hidden || !S) return;
   const d = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }[e.key];
   if (d) { e.preventDefault(); if (sel == null && S.blocks.length) { sel = S.blocks[0].id; markSel(); } else if (sel != null) doMove(sel, d); }
   else if (e.key === 'Tab' && S.blocks.length && !won) { e.preventDefault(); const i = S.blocks.findIndex(b => b.id === sel); sel = S.blocks[(i + 1) % S.blocks.length].id; markSel(); Sfx.tap(); }
@@ -500,9 +567,11 @@ window.addEventListener('keydown', e => {
 $('undo').onclick = undo;
 $('restart').onclick = () => { Sfx.tap(); start(cur); };
 $('hint').onclick = hint;
-$('back').onclick = () => { Sfx.tap(); runId++; hintMv = null; drawHome(); show('home'); };
+$('back').onclick = () => { Sfx.tap(); hintMv = null; show('levels'); };
+$('lvBack').onclick = () => { Sfx.tap(); show('home'); };
+$('openLevels').onclick = () => { Sfx.tap(); show('levels'); };
 $('again').onclick = () => { Sfx.tap(); start(cur); };
-$('next').onclick = () => { Sfx.tap(); if (cur === LEVELS.length - 1) { runId++; drawHome(); show('home'); } else start(cur + 1); };
+$('next').onclick = () => { Sfx.tap(); if (cur === LEVELS.length - 1) show('levels'); else start(cur + 1); };
 $('play').onclick = () => { Sfx.tap(); const n = nextLevel(); start(n < 0 ? 0 : n); };
 $('chapters').onclick = e => { const t = e.target.closest('[data-lv]'); if (t && !t.disabled) { Sfx.tap(); start(+t.dataset.lv); } };
 $('optSound').onclick = () => { save.sound = !save.sound; Sfx.on = save.sound; persist(); drawHome(); if (save.sound) { Sfx.unlock(); setTimeout(Sfx.tap, 60); } };
@@ -513,7 +582,7 @@ if (!Render.init($('gl'), $('fx'))) $('nogl').hidden = false;
 window.addEventListener('resize', () => { Render.resize(); fit(); });
 window.addEventListener('orientationchange', () => setTimeout(() => { Render.resize(); fit(); }, 250));
 (function loop(t) { if (!document.hidden) Render.frame(t); requestAnimationFrame(loop); })(performance.now());
-drawHome();
+show('home');
 </script>
 </body>
 </html>

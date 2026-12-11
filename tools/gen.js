@@ -87,7 +87,7 @@ function gen(cfg, R) {
 }
 
 function rate(L, cfg) {
-  const s = E.solve(L, E.init(L), 8000);
+  const s = E.solve(L, E.init(L), cfg.cores ? 12000 : 9000);
   if (!s || s.limit) return null;
   if (s.moves < cfg.par[0] || s.moves > cfg.par[1]) return null;
   const count = t => s.path.filter(m => m.type === t).length;
@@ -99,12 +99,12 @@ function rate(L, cfg) {
 }
 
 const TIERS = [
-  { name: 'Slide', count: 4, tries: 20000, sizes: [[5,5]], n: [3,5], walls: [0,2], colors: 3, par: [4,10], extra: 1 },
-  { name: 'Mix',   count: 6, tries: 20000, sizes: [[5,5],[5,6]], n: [4,6], walls: [1,3], colors: 2, merges: [1,2], par: [5,13], extra: 1 },
+  { name: 'Slide', count: 30, chapters: [0], sizes: [[5,5],[5,6]], n: [3,5], walls: [0,2], colors: 3, par: [4,12], extra: 1 },
+  { name: 'Mix',   count: 60, chapters: [1, 2], sizes: [[5,5],[5,6]], n: [4,6], walls: [1,3], colors: 2, merges: [1,2], par: [5,15], extra: 1 },
   { name: 'Pack',  intro: { sizes: [[5,5]], n: [3,4], walls: [0,0], par: [3,5], extra: 0 },
-    count: 8, tries: 20000, sizes: [[5,6]], n: [4,6], walls: [1,4], colors: 3, merges: [1,2], caps: .8, par: [6,15], extra: 1 },
+    count: 60, chapters: [3, 4], sizes: [[5,6],[6,6]], n: [4,6], walls: [1,4], colors: 3, merges: [1,2], caps: .8, par: [6,18], extra: 1 },
   { name: 'Peel',  intro: { sizes: [[5,5]], n: [3,3], walls: [0,0], par: [4,6], extra: 0, merges: [0,1] },
-    count: 10, tries: 20000, sizes: [[5,6],[6,6]], n: [4,6], walls: [2,5], colors: 3, merges: [1,2], cores: [1,2], caps: .6, par: [7,17], extra: 2 },
+    count: 90, chapters: [5, 6, 7], sizes: [[5,6],[6,6]], n: [4,6], walls: [2,5], colors: 3, merges: [1,2], cores: [1,2], caps: .6, par: [7,20], extra: 2 },
 ];
 
 const HAND = [
@@ -114,33 +114,37 @@ const HAND = [
     gates: [{ side: 'U', at: 3, len: 2, c: 'p' }, { side: 'L', at: 4, len: 1, c: 'g' }] },
 ];
 
-const { execFileSync, spawn } = require('child_process');
-const outFile = ch => path.join(__dirname, `../src/.levels-${ch}.json`);
+// node tools/gen.js pool <tier> <ms> <seed>   collect solvable candidates into a pool file
+// node tools/gen.js select                      pick the final levels from all pool files
+const poolFile = (t, seed) => path.join(__dirname, `../src/.pool-${t}-${seed}.json`);
+const sig = L => JSON.stringify([L.w, L.h, L.blocks, L.gates, L.walls || []]);
 
-function tier(ch) {
-  const T = TIERS[ch], R = rng(20261210 + ch * 977), out = [];
+if (process.argv[2] === 'pool') {
+  const t = +process.argv[3], ms = +process.argv[4], seed = +process.argv[5], T = TIERS[t], R = rng(seed);
   const run = (cfg, ms) => { const acc = [], t0 = Date.now();
     while (Date.now() - t0 < ms) { const L = gen(cfg, R); if (!L) continue; const s = rate(L, cfg); if (s) acc.push({ L, par: s.moves, states: s.states }); }
     return acc; };
-  const hand = HAND.filter(x => x.ch === ch).map(L => { const s = E.solve(L, E.init(L)); if (!s) throw new Error('hand level unsolvable'); return { L, par: s.moves }; });
-  let intro = [];
-  if (T.intro) { const a = run(Object.assign({}, T, T.intro), 8000).sort((x, y) => x.par - y.par || x.states - y.states); if (a.length) intro = [a[0]]; }
-  const all = run(T, +process.argv[3] || 60000).sort((x, y) => x.par - y.par || x.states - y.states);
-  const want = T.count - hand.length - intro.length, chosen = [];
-  for (let i = 0; i < want && all.length; i++) { const x = all[Math.floor((all.length - 1) * (0.2 + 0.8 * i / Math.max(1, want - 1)))]; if (!chosen.includes(x)) chosen.push(x); }
-  console.log(T.name, 'accepted', all.length, 'pars', hand.concat(intro, chosen).map(x => x.par).join(' '));
-  for (const x of hand.concat(intro, chosen)) out.push(Object.assign({}, x.L, { ch, par: x.par }));
-  fs.writeFileSync(outFile(ch), JSON.stringify(out));
-}
-
-if (process.argv[2] !== undefined) tier(+process.argv[2]);
-else {
-  let left = TIERS.length;
-  TIERS.forEach((_, ch) => spawn(process.execPath, [__filename, ch, process.env.MS || 60000], { stdio: 'inherit' }).on('exit', () => {
-    if (--left) return;
-    const out = [].concat(...TIERS.map((_, c) => JSON.parse(fs.readFileSync(outFile(c)))));
-    fs.writeFileSync(path.join(__dirname, '../src/levels.json'), '[\n' + out.map(l => JSON.stringify(l)).join(',\n') + '\n]\n');
-    TIERS.forEach((_, c) => fs.unlinkSync(outFile(c)));
-    console.log('wrote', out.length, 'levels');
-  }));
-}
+  const intro = T.intro ? run(Object.assign({}, T, T.intro), 8000) : [];
+  const all = run(T, ms);
+  fs.writeFileSync(poolFile(t, seed), JSON.stringify({ intro, all }));
+  console.log(T.name, 'seed', seed, 'accepted', all.length);
+} else if (process.argv[2] === 'select') {
+  const out = [];
+  TIERS.forEach((T, t) => {
+    const files = fs.readdirSync(path.join(__dirname, '../src')).filter(f => f.startsWith(`.pool-${t}-`));
+    let intro = [], all = [];
+    for (const f of files) { const d = JSON.parse(fs.readFileSync(path.join(__dirname, '../src', f))); intro = intro.concat(d.intro); all = all.concat(d.all); }
+    const seen = new Set(); all = all.filter(x => { const k = sig(x.L); if (seen.has(k)) return false; seen.add(k); return true; });
+    all.sort((x, y) => x.par - y.par || x.states - y.states);
+    const hand = HAND.filter(x => x.ch === T.chapters[0]).map(L => { const s = E.solve(L, E.init(L)); if (!s) throw new Error('hand level unsolvable'); return { L, par: s.moves }; });
+    intro.sort((x, y) => x.par - y.par || x.states - y.states); intro = intro.slice(0, 1);
+    const want = T.count - hand.length - intro.length, chosen = [];
+    if (all.length <= want) chosen.push(...all);
+    else for (let i = 0; i < want; i++) { const x = all[Math.floor((all.length - 1) * (0.08 + 0.92 * i / (want - 1)))]; if (!chosen.includes(x)) chosen.push(x); }
+    const list = hand.concat(intro, chosen), per = Math.ceil(list.length / T.chapters.length);
+    console.log(T.name, 'pool', all.length, 'used', list.length, 'par', list[0].par, '..', list[list.length - 1].par);
+    list.forEach((x, i) => { const L = Object.assign({}, x.L, { par: x.par }); L.ch = T.chapters[Math.min(T.chapters.length - 1, Math.floor(i / per))]; out.push(L); });
+  });
+  fs.writeFileSync(path.join(__dirname, '../src/levels.json'), '[\n' + out.map(l => JSON.stringify(l)).join(',\n') + '\n]\n');
+  console.log('wrote', out.length, 'levels');
+} else console.log('usage: node tools/gen.js pool <tier> <ms> <seed> | select');
