@@ -3,7 +3,7 @@
 // glow. A 2D canvas on top carries particles, numerals and symbols.
 const Render = (() => {
   const MAXR = 24, MAXC = 12, MAXG = 8, MAXRIP = 4;
-  let TILT = .56;
+  let TILT = .56, VW = 1, VH = 1;
   const FR = .46, BH = .5, FOV = 36 * Math.PI / 180;
   const COMMON = `
 precision highp float;
@@ -350,10 +350,11 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
   }
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+    VW = cv.clientWidth || innerWidth; VH = cv.clientHeight || innerHeight;   // the canvas box, not the window: iOS web apps report a stale window size
+    const w = Math.round(VW * dpr), h = Math.round(VH * dpr);
     for (const c of [cv, fx]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     if (!ok) return;
-    const sw = Math.max(2, Math.round(innerWidth * scale)), sh = Math.max(2, Math.round(innerHeight * scale));
+    const sw = Math.max(2, Math.round(VW * scale)), sh = Math.max(2, Math.round(VH * scale));
     if (!fbA || fbA.w !== sw || fbA.h !== sh) {
       drop(fbA); drop(fbB); drop(fbC);
       fbA = target(sw, sh); const bw = Math.max(2, sw >> 2), bh = Math.max(2, sh >> 2); fbB = target(bw, bh); fbC = target(bw, bh);
@@ -396,7 +397,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
     const th = TILT + Math.sin(time * .17) * .014 + lean.y, yaw = Math.sin(time * .23) * .04 + lean.x;
     const W = L.w + 2 * FR + .3, H = (L.h + 2 * FR) * Math.cos(TILT) + (BH + .25) * Math.sin(TILT) + .35;
     const cell = Math.min(stage.width / W, stage.height / H, 92) * .95;
-    cam.F = innerHeight / (2 * Math.tan(FOV / 2)); cam.D = cam.F / cell; cam.cell = cell;
+    cam.F = VH / (2 * Math.tan(FOV / 2)); cam.D = cam.F / cell; cam.cell = cell;
     cam.cx = stage.left + stage.width / 2; cam.cy = stage.top + stage.height / 2 + cell * .12;
     const tg = [L.w / 2 + shake.x, .14, L.h / 2 + shake.y];
     const dir = [Math.sin(yaw) * Math.sin(th), Math.cos(th), Math.cos(yaw) * Math.sin(th)];
@@ -494,7 +495,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
       fRip.fill(0);
       rips.forEach((r, i) => { fRip.set([r.x, r.y, r.age, r.s], i * 4); fRipC.set(r.col, i * 3); });
       amb.forEach((a, i) => fAmb.set(a, i * 3));
-      const u = P.scene.u, k = fbA.w / innerWidth;
+      const u = P.scene.u, k = fbA.w / VW;
       pass(P.scene, fbA.fb, fbA.w, fbA.h);
       gl.uniform2f(u.uRes, fbA.w, fbA.h); gl.uniform2f(u.uCen, cam.cx * k, cam.cy * k); gl.uniform1f(u.uF, cam.F * k);
       gl.uniform2f(u.uBoard, L ? L.w : 0, L ? L.h : 0);
@@ -523,7 +524,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, VW, VH);
     if (!L) return;
     if (overlay) overlay(ctx, time);
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -540,7 +541,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 
-  return { init, resize, setLevel, setTilt(t) { TILT = t; }, layout, addBody, removeBody, body, bodies, gates, shape, squash, knock, ripple, burst, shakeBy, startTrans, frame, project, pick, BH,
+  return { init, resize, setLevel, setTilt(t) { TILT = t; }, size() { return [VW, VH]; }, layout, addBody, removeBody, body, bodies, gates, shape, squash, knock, ripple, burst, shakeBy, startTrans, frame, project, pick, BH,
     lean(x, y) { lean.tx = x; lean.ty = y; },
     set intro(v) { intro = v; }, get intro() { return intro; }, set overlay(f) { overlay = f; }, set level(v) { L = v; }, get ok() { return ok; }, get scale() { return scale; },
     get count() { return bodies.reduce((a, b) => a + b.rects.length, 0); } };

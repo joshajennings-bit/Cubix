@@ -19,14 +19,15 @@
 html,body{height:100%;margin:0;background:#0D0A16;color:var(--ink);overflow:hidden;overscroll-behavior:none;
   font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Nunito",system-ui,-apple-system,"Segoe UI",sans-serif;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
-body{position:fixed;inset:0}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#app{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #fx{pointer-events:none}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 [hidden]{display:none!important}
 .screen{position:absolute;inset:0;display:flex;flex-direction:column;
   padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+@media (display-mode:standalone){.screen{padding-top:calc(env(safe-area-inset-top) + 20px);padding-bottom:calc(env(safe-area-inset-bottom) + 24px)}}
 .wrap{width:100%;max-width:460px;margin:0 auto}
 .glass{background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.045));box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.07),0 8px 24px rgba(0,0,0,.35);
   -webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4)}
@@ -48,7 +49,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .btn.go{color:#2A1500;background:linear-gradient(180deg,#FFE27A,#FFC61A 45%,#FF9A1A);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 34px rgba(255,170,30,.45),0 8px 22px rgba(0,0,0,.35)}
 #play{width:100%;min-height:70px;font-size:24px;letter-spacing:.01em;animation:beat 2.4s ease-in-out infinite}
-@keyframes beat{50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 60px rgba(255,170,30,.8),0 8px 22px rgba(0,0,0,.35);transform:scale(1.015)}}
+@keyframes beat{50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 60px rgba(255,170,30,.8),0 8px 22px rgba(0,0,0,.35)}}
 .prog{border-radius:19px;padding:13px 16px 14px;margin-bottom:12px}
 .prog div{display:flex;justify-content:space-between;font-weight:800;font-size:15px}
 .prog div span:last-child{color:var(--y)}
@@ -125,6 +126,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 </style>
 </head>
 <body>
+<div id="app">
 <canvas id="gl"></canvas>
 <canvas id="fx"></canvas>
 
@@ -189,6 +191,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 </section>
 <p id="nogl" hidden>This device could not start the graphics engine (WebGL). Try updating your browser.</p>
 
+</div>
 <script>
 /*__ENGINE__*/
 /*__RENDER__*/
@@ -249,6 +252,13 @@ const TITLE = { w: 19, h: 5, blocks: [...'CUBIX'].map((ch, i) => { const cells =
   gates: [{ side: 'U', at: 1, len: 3, c: 'p' }, { side: 'U', at: 12, len: 2, c: 'y' }, { side: 'D', at: 5, len: 2, c: 'b' }, { side: 'D', at: 14, len: 3, c: 'r' },
           { side: 'L', at: 1, len: 2, c: 'g' }, { side: 'R', at: 2, len: 2, c: 'o' }] };
 let atHome = false, screen = 'home';
+function onTap(el, fn) {                                               // click, plus a touch fallback for when iOS drops the click
+  let t0 = null, last = 0; const go = e => { const n = performance.now(); if (n - last < 450) return; last = n; fn(e); };
+  el.addEventListener('touchstart', e => { const t = e.changedTouches[0]; t0 = [t.clientX, t.clientY]; }, { passive: true });
+  el.addEventListener('touchend', e => { if (!t0) return; const t = e.changedTouches[0], d = Math.hypot(t.clientX - t0[0], t.clientY - t0[1]); t0 = null; if (d < 14) { e.preventDefault(); go(e); } });
+  el.addEventListener('click', go);
+}
+const CV = () => $('gl').getBoundingClientRect();
 function dropIn(o, delay, c, n, my) {
   o.lift = 9;
   setTimeout(() => { if (my !== runId) return; o.lift = 3.2; Sfx.appear(n);
@@ -314,7 +324,8 @@ function gateGeom(g) {
 function fit() {
   if (!L || screen === 'levels') return;
   const r = $(atHome ? 'logoStage' : 'stage').getBoundingClientRect();
-  Render.layout({ left: r.left, top: r.top, width: r.width, height: r.height });
+  Render.resize(); const c = $('gl').getBoundingClientRect();
+  Render.layout({ left: r.left - c.left, top: r.top - c.top, width: r.width, height: r.height });
 }
 function buildBodies(animate) {
   Render.bodies.length = 0;
@@ -531,7 +542,7 @@ function undo() {
 let drag = null;
 function blockAt(e) {
   for (const hgt of [Render.BH, Render.BH * .5, 0]) {                 // top face first, then the side, then the footprint
-    const [px, pz] = Render.pick(e.clientX, e.clientY, hgt), x = Math.floor(px), y = Math.floor(pz);
+    const [px, pz] = Render.pick(e.clientX - CV().left, e.clientY - CV().top, hgt), x = Math.floor(px), y = Math.floor(pz);
     const hit = S.blocks.find(b => b.cells.some(c => c[0] === x && c[1] === y));
     if (hit) return hit.id;
   }
@@ -539,7 +550,7 @@ function blockAt(e) {
 }
 $('logoStage').addEventListener('pointerdown', e => {                  // poke the logo
   if (!atHome) return;
-  for (const hgt of [Render.BH, Render.BH * .5, 0]) { const [px, pz] = Render.pick(e.clientX, e.clientY, hgt), x = Math.floor(px), y = Math.floor(pz);
+  for (const hgt of [Render.BH, Render.BH * .5, 0]) { const [px, pz] = Render.pick(e.clientX - CV().left, e.clientY - CV().top, hgt), x = Math.floor(px), y = Math.floor(pz);
     const b = Render.bodies.find(o => o.cells.some(c => c[0] === x && c[1] === y));
     if (b) { b.vhop += 3.4; b.glow = 2; b.vqx += 2; b.vqy += 2; Sfx.clink(.8, 3); Render.burst(b.cx, b.cy, { n: Math.round(14 * FXN), col: [SPARK[b.c], WHITE], speed: 4, up: 4, life: .8, size: .3, jit: 1.5 }); return; } }
 });
@@ -560,7 +571,7 @@ window.addEventListener('pointermove', e => {
 window.addEventListener('pointerup', () => { drag = null; Render.lean(0, 0); });
 window.addEventListener('pointermove', e => { if ($('levels').hidden && !reduced) Render.lean((e.clientX / innerWidth - .5) * .16, (e.clientY / innerHeight - .5) * .07); });
 window.addEventListener('pointercancel', () => { drag = null; });
-document.addEventListener('touchmove', e => { if (!$('game').hidden) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!(e.target.closest && e.target.closest('#levels'))) e.preventDefault(); }, { passive: false });
 document.addEventListener('gesturestart', e => e.preventDefault());
 window.addEventListener('keydown', e => {
   if ($('game').hidden || !S) return;
@@ -576,10 +587,10 @@ $('restart').onclick = () => { Sfx.tap(); start(cur); };
 $('hint').onclick = hint;
 $('back').onclick = () => { Sfx.tap(); hintMv = null; show('levels'); };
 $('lvBack').onclick = () => { Sfx.tap(); show('home'); };
-$('openLevels').onclick = () => { Sfx.tap(); show('levels'); };
+onTap($('openLevels'), () => { Sfx.tap(); show('levels'); });
 $('again').onclick = () => { Sfx.tap(); start(cur); };
 $('next').onclick = () => { Sfx.tap(); if (cur === LEVELS.length - 1) show('levels'); else start(cur + 1); };
-$('play').onclick = () => { Sfx.tap(); const n = nextLevel(); start(n < 0 ? 0 : n); };
+onTap($('play'), () => { Sfx.tap(); const n = nextLevel(); start(n < 0 ? 0 : n); });
 $('chapters').onclick = e => { const t = e.target.closest('[data-lv]'); if (t && !t.disabled) { Sfx.tap(); start(+t.dataset.lv); } };
 $('optSound').onclick = () => { save.sound = !save.sound; Sfx.on = save.sound; persist(); drawHome(); if (save.sound) { Sfx.unlock(); setTimeout(Sfx.tap, 60); } };
 $('optSym').onclick = () => { save.symbols = !save.symbols; persist(); drawHome(); Sfx.tap(); };
@@ -587,6 +598,20 @@ $('optSym').onclick = () => { save.symbols = !save.symbols; persist(); drawHome(
 /* ---------- boot ---------- */
 if (!Render.init($('gl'), $('fx'))) $('nogl').hidden = false;
 window.addEventListener('resize', () => { Render.resize(); fit(); });
+if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+if (window.ResizeObserver) new ResizeObserver(fit).observe($('app'));
+for (const ms of [120, 500, 1500, 3000]) setTimeout(fit, ms);        // iOS web apps settle their size late and send no event
+window.addEventListener('pageshow', fit);
+if (/[?&]debug/.test(location.search)) {                               // add ?debug to the address to see what the device reports
+  const d = document.createElement('pre'); d.style.cssText = 'position:absolute;left:8px;top:40%;z-index:99;margin:0;padding:8px;background:rgba(0,0,0,.8);color:#9f9;font:11px/1.35 ui-monospace,monospace;pointer-events:none;border-radius:8px';
+  $('app').appendChild(d); const probe = document.createElement('div'); probe.style.cssText = 'position:absolute;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; $('app').appendChild(probe);
+  setInterval(() => { const c = $('gl').getBoundingClientRect(), v = window.visualViewport, ps = getComputedStyle(probe);
+    d.textContent = ['inner ' + innerWidth + 'x' + innerHeight, 'screen ' + window.screen.width + 'x' + window.screen.height, 'doc ' + document.documentElement.clientWidth + 'x' + document.documentElement.clientHeight,
+      'canvas ' + [c.left, c.top, c.width, c.height].map(Math.round).join(','), 'render ' + Render.size().map(Math.round).join('x'),
+      v ? 'vv ' + [v.offsetLeft, v.offsetTop, v.width, v.height, v.scale].map(n => Math.round(n * 100) / 100).join(',') : 'no vv',
+      'safe ' + [ps.paddingTop, ps.paddingRight, ps.paddingBottom, ps.paddingLeft].join(' '), 'standalone ' + (navigator.standalone === true) + ' ' + matchMedia('(display-mode:standalone)').matches,
+      'scroll ' + scrollX + ',' + scrollY, navigator.userAgent.replace(/.*(OS [\d_]+).*/, '$1')].join('\n'); }, 500);
+}
 window.addEventListener('orientationchange', () => setTimeout(() => { Render.resize(); fit(); }, 250));
 (function loop(t) { if (!document.hidden) Render.frame(t); requestAnimationFrame(loop); })(performance.now());
 let splash = true; $('home').classList.add('splash');
@@ -594,7 +619,7 @@ function begin() {                                                     // the fi
   if (!splash) return; splash = false; Sfx.unlock();
   const a = $('logoStage').getBoundingClientRect(); $('home').classList.remove('splash'); $('home').classList.add('in');
   const b = $('logoStage').getBoundingClientRect(), my = runId;
-  tween(560, p => { const e = 1 - Math.pow(1 - p, 3); if (my === runId) Render.layout({ left: b.left, top: a.top + (b.top - a.top) * e, width: b.width, height: b.height }); });
+  tween(560, p => { const e = 1 - Math.pow(1 - p, 3); if (my === runId) Render.layout({ left: b.left - CV().left, top: a.top + (b.top - a.top) * e - CV().top, width: b.width, height: b.height }); });
   Render.bodies.forEach((o, i) => setTimeout(() => { if (my !== runId) return; o.lift = 0; o.vhop += 4.4; o.glow = 2.4; o.vqx += 2.2; o.vqy += 2.2; Sfx.appear(i * 2); Sfx.clink(.7, 3);
     Render.burst(o.cx, o.cy, { n: Math.round(16 * FXN), col: [SPARK[o.c], WHITE], speed: 4.2, up: 4.5, life: .9, size: .3, jit: 1.6 });
     Render.ripple(o.cx, o.cy, LIN[o.c], .8); }, 120 + i * 95));
