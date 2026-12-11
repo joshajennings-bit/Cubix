@@ -36,6 +36,12 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 #home{justify-content:center}
 #logoStage{flex:0 0 auto;height:min(58vw,270px);margin:0 0 6px;touch-action:none;background:radial-gradient(60% 46% at 50% 56%,rgba(190,120,255,.20),transparent 70%)}
 .homeUI{padding-bottom:6px}
+#home.splash .homeUI{display:none}
+#home.in .homeUI{animation:rise .55s cubic-bezier(.2,.9,.3,1) both}
+.tapgo{display:none;margin:34px 0 0;text-align:center;font-weight:800;font-size:16px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink);text-shadow:0 0 22px rgba(200,140,255,.9),0 1px 10px rgba(0,0,0,.7);animation:blink 1.7s ease-in-out infinite}
+.tapgo small{display:block;margin-top:10px;font-size:12px;letter-spacing:.12em;color:var(--mute);font-weight:700;text-shadow:none}
+#home.splash .tapgo{display:block}
+@keyframes blink{50%{opacity:.35;transform:scale(.97)}}
 .lede{margin:0 0 18px;font-size:17px;line-height:1.4;color:var(--mute);font-weight:600;text-align:center;text-wrap:balance;text-shadow:0 1px 10px rgba(0,0,0,.7)}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;padding:0 22px;border-radius:19px;font-weight:800;font-size:18px;transition:transform .08s}
 .btn:active{transform:scale(.96)}
@@ -125,6 +131,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 <section id="home" class="screen">
   <h1 class="sr">__NAME__</h1>
   <div id="logoStage" aria-hidden="true"></div>
+  <button class="tapgo" id="tapGo">Tap to begin<small>Best with sound on</small></button>
   <div class="wrap homeUI">
     <p class="lede">Slide the bricks out through their gates. Fuse them, pack them, crack them open.</p>
     <div class="prog glass"><div><span id="progLv"></span><span id="progSt"></span></div><i><b id="progBar"></b></i></div>
@@ -582,6 +589,19 @@ if (!Render.init($('gl'), $('fx'))) $('nogl').hidden = false;
 window.addEventListener('resize', () => { Render.resize(); fit(); });
 window.addEventListener('orientationchange', () => setTimeout(() => { Render.resize(); fit(); }, 250));
 (function loop(t) { if (!document.hidden) Render.frame(t); requestAnimationFrame(loop); })(performance.now());
+let splash = true; $('home').classList.add('splash');
+function begin() {                                                     // the first tap starts the audio, then the menu arrives
+  if (!splash) return; splash = false; Sfx.unlock();
+  const a = $('logoStage').getBoundingClientRect(); $('home').classList.remove('splash'); $('home').classList.add('in');
+  const b = $('logoStage').getBoundingClientRect(), my = runId;
+  tween(560, p => { const e = 1 - Math.pow(1 - p, 3); if (my === runId) Render.layout({ left: b.left, top: a.top + (b.top - a.top) * e, width: b.width, height: b.height }); });
+  Render.bodies.forEach((o, i) => setTimeout(() => { if (my !== runId) return; o.lift = 0; o.vhop += 4.4; o.glow = 2.4; o.vqx += 2.2; o.vqy += 2.2; Sfx.appear(i * 2); Sfx.clink(.7, 3);
+    Render.burst(o.cx, o.cy, { n: Math.round(16 * FXN), col: [SPARK[o.c], WHITE], speed: 4.2, up: 4.5, life: .9, size: .3, jit: 1.6 });
+    Render.ripple(o.cx, o.cy, LIN[o.c], .8); }, 120 + i * 95));
+  setTimeout(() => { if (my === runId) Sfx.win(); }, 120 + 5 * 95 + 60);
+}
+$('home').addEventListener('click', begin);
+window.addEventListener('keydown', e => { if (splash && (e.key === 'Enter' || e.key === ' ')) begin(); });
 show('home');
 </script>
 </body>
