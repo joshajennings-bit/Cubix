@@ -143,7 +143,6 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
     </div>
     <div class="opts">
       <button class="opt glass" id="optSound" aria-pressed="true"><i></i>Sound</button>
-      <button class="opt glass" id="optSym" aria-pressed="false"><i></i>Colour symbols</button>
     </div>
   </div>
 </section>
@@ -224,18 +223,13 @@ const LIN = {}; for (const k in COL) LIN[k] = lin(COL[k]);
 const SPARK = {}; for (const k in COL) SPARK[k] = [1, 3, 5].map(i => parseInt(COL[k].substr(i, 2), 16) / 255);
 const STUD = [.11, .10, .16], WHITE = [1, 1, 1];
 const DARK_TEXT = { y:1, o:1, g:1 };
-const GLYPH = {
-  r:'M0,-13A13,13 0 1 1 0,13A13,13 0 1 1 0,-13Z', y:'M0,-14L14,11H-14Z', b:'M-11,-11H11V11H-11Z',
-  o:'M0,-15L15,0L0,15L-15,0Z', g:'M-5,-14H5V-5H14V5H5V14H-5V5H-14V-5H-5Z',
-  p:'M0,-15L4.4,-5.2L15,-4.6L6.8,2.2L9.3,12.5L0,6.8L-9.3,12.5L-6.8,2.2L-15,-4.6L-4.4,-5.2Z',
-};
 const FR = .46, DIRS = Engine.DIRS;
 const $ = id => document.getElementById(id);
 const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- saved progress ---------- */
-const KEY = 'cubix.v1';
-let save = { stars: [], sound: true, symbols: false };
+const KEY = 'cubix.v2';
+let save = { stars: [], sound: true };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 if (!Array.isArray(save.stars)) save.stars = [];
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
@@ -267,7 +261,7 @@ function dropIn(o, delay, c, n, my) {
       Render.ripple(o.cx, o.cy, LIN[c].map(v => v * .8), .5); }); }, delay);
 }
 function homeScene() {
-  runId++; atHome = true; L = TITLE; Render.setTilt(.34);
+  runId++; atHome = true; L = TITLE; Render.setTilt(.34); Render.setBg(0);
   Render.setLevel(TITLE, TITLE.gates.map(g => Object.assign(gateGeom(g), { col: LIN[g.c], I: 0, target: 1, open: 1 })), [LIN.p, LIN.b, LIN.r]);
   fit();
   TITLE.blocks.forEach((b, i) => dropIn(Render.addBody({ id: i, cells: b.cells, col: LIN[b.c], c: b.c }), 350 + i * 170, b.c, i * 2, runId));
@@ -286,7 +280,6 @@ function drawHome() {
   $('progSt').textContent = '\u2605 ' + st;
   $('progBar').style.width = (100 * done / LEVELS.length) + '%';
   $('optSound').setAttribute('aria-pressed', save.sound);
-  $('optSym').setAttribute('aria-pressed', save.symbols);
 }
 function drawLevels() {
   const nx = nextLevel(), st = save.stars.reduce((a, b) => a + (b || 0), 0);
@@ -341,7 +334,7 @@ function markSel() { for (const b of Render.bodies) b.sel = (!won && b.id === se
 
 function start(i) {
   runId++;
-  atHome = false; Render.setTilt(.56); screen = 'game'; cur = i; L = LEVELS[i]; S = Engine.init(L); hist = []; moves = 0; busy = false; won = false; sel = null; hintMv = null; pending = null; exits = 0;
+  atHome = false; Render.setTilt(.56); Render.setBg(LEVELS[i].ch % 8); screen = 'game'; cur = i; L = LEVELS[i]; S = Engine.init(L); hist = []; moves = 0; busy = false; won = false; sel = null; hintMv = null; pending = null; exits = 0;
   $('veil').hidden = true;
   $('lvName').textContent = 'Level ' + (i + 1);
   $('lvChapter').textContent = CHAPTERS[L.ch].name;
@@ -486,10 +479,7 @@ async function win() {
   for (let k = 0; k < stars; k++) setTimeout(() => { if (my === runId) Sfx.star(k); }, 400 + k * 160);
 }
 
-/* ---------- overlay: numerals, symbols, hint arrow ---------- */
-const P2 = {}; for (const k in GLYPH) P2[k] = new Path2D(GLYPH[k]);
-function glyph(ctx, c, x, y, px, alpha) { ctx.save(); ctx.translate(x, y); ctx.scale(px / 100, px / 100); ctx.globalAlpha = alpha == null ? 1 : alpha;
-  ctx.lineJoin = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(16,8,28,.75)'; ctx.stroke(P2[c]); ctx.fillStyle = '#fff'; ctx.fill(P2[c]); ctx.restore(); }
+/* ---------- overlay: numerals, hint arrow ---------- */
 Render.overlay = (ctx, time) => {
   if (atHome || !S) return;
   const now = performance.now(), a = Render.intro;
@@ -497,22 +487,15 @@ Render.overlay = (ctx, time) => {
   L.gates.forEach((g, i) => {
     const q = Render.gates[i], cap = S.caps[i]; if (!q) return;
     const pr = Render.project(q.x, .38, q.y), pop = gatePop[i] ? Math.max(0, 1 - (now - gatePop[i]) / 320) : 0;
-    const both = save.symbols && cap > 0, off = both ? .25 * pr.s : 0;
+    const off = 0;
     ctx.globalAlpha = a;
     if (cap > 0) { ctx.save(); ctx.translate(pr.x + off, pr.y); const k = pr.s * (1 + pop * .7) / 100; ctx.scale(k, k);
       ctx.font = '900 40px ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif'; ctx.lineJoin = 'round'; ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(16,8,28,.85)';
       ctx.strokeText(cap, 0, 2); ctx.fillStyle = '#fff'; ctx.fillText(cap, 0, 2); ctx.restore(); }
     else if (cap === 0) { ctx.save(); ctx.translate(pr.x, pr.y); ctx.scale(pr.s / 100, pr.s / 100); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 6; ctx.lineCap = ctx.lineJoin = 'round';
       ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-3, 7); ctx.lineTo(10, -7); ctx.stroke(); ctx.restore(); }
-    if (save.symbols && cap !== 0) glyph(ctx, g.c, pr.x - off, pr.y, .85 * pr.s, a);
   });
   ctx.globalAlpha = 1;
-  if (save.symbols) for (const b of Render.bodies) {
-    const src = S.blocks.find(x => x.id === b.id); if (b.matte || !src || b.lift > .5) continue;
-    const [x, y] = b.cells[0], pr = Render.project(x + .5 + b.ox + b.jx, Render.BH + b.lift, y + .5 + b.oy + b.jy);
-    if (src.k && b.core) { glyph(ctx, src.k, pr.x, pr.y, .7 * pr.s, a); glyph(ctx, src.c, pr.x - .3 * pr.s, pr.y + .24 * pr.s, .5 * pr.s, a); }
-    else glyph(ctx, src.c, pr.x, pr.y, 1.05 * pr.s, a);
-  }
   if (hintMv) { const b = Render.body(hintMv.id); if (b) {
     const [dx, dy] = DIRS[hintMv.d], k = reduced ? .1 : (Math.sin(time * 5.2) * .5 + .5) * .3;
     const p0 = Render.project(b.cx + dx * k, Render.BH + .32, b.cy + dy * k), p1 = Render.project(b.cx + dx * (k + .5), Render.BH + .32, b.cy + dy * (k + .5));
@@ -593,7 +576,6 @@ $('next').onclick = () => { Sfx.tap(); if (cur === LEVELS.length - 1) show('leve
 onTap($('play'), () => { Sfx.tap(); const n = nextLevel(); start(n < 0 ? 0 : n); });
 $('chapters').onclick = e => { const t = e.target.closest('[data-lv]'); if (t && !t.disabled) { Sfx.tap(); start(+t.dataset.lv); } };
 $('optSound').onclick = () => { save.sound = !save.sound; Sfx.on = save.sound; persist(); drawHome(); if (save.sound) { Sfx.unlock(); setTimeout(Sfx.tap, 60); } };
-$('optSym').onclick = () => { save.symbols = !save.symbols; persist(); drawHome(); Sfx.tap(); };
 
 /* ---------- boot ---------- */
 if (!Render.init($('gl'), $('fx'))) $('nogl').hidden = false;

@@ -20,6 +20,7 @@ const Engine = (() => {
   function grid(L, S) {
     const G = new Int16Array(L.w * L.h).fill(-1);
     if (L.walls) for (const [x, y] of L.walls) G[y * L.w + x] = -2;
+    if (L.voids) for (const [x, y] of L.voids) G[y * L.w + x] = -2;   // cells cut out of the board's outline
     S.blocks.forEach((b, i) => { for (const [x, y] of b.cells) G[y * L.w + x] = i; });
     return G;
   }

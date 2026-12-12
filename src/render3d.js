@@ -2,8 +2,9 @@
 // extruded gel blocks, glossy floor, glowing gates), then a bloom pass adds the
 // glow. A 2D canvas on top carries particles, numerals and symbols.
 const Render = (() => {
-  const MAXR = 24, MAXC = 12, MAXG = 8, MAXRIP = 4;
-  let TILT = .56, VW = 1, VH = 1;
+  const MAXR = 24, MAXC = 12, MAXG = 8, MAXRIP = 4, MAXV = 10;
+  let TILT = .56, VW = 1, VH = 1, voidN = 0, bg = 0;
+  const fV = new Float32Array(MAXV * 4);
   const FR = .46, BH = .5, FOV = 36 * Math.PI / 180;
   const COMMON = `
 precision highp float;
@@ -17,6 +18,7 @@ uniform vec4 uGate[${MAXG}], uGateCol[${MAXG}], uGateDir[${MAXG}];
 uniform vec4 uRip[${MAXRIP}]; uniform vec3 uRipCol[${MAXRIP}];
 uniform float uTrG, uTrT, uTrK; uniform vec2 uTrO, uTrD; uniform vec3 uTrA, uTrB;
 uniform vec3 uAmb[3];
+uniform vec4 uVoid[${MAXV}]; uniform int uVoidN; uniform float uBg;
 const float INSET = .035, RAD = .075, FR = .46, BH = .5, FH = .36, ER = .035, SR = .285, SH = .115;
 
 float sdBox(vec2 p, vec2 b){ vec2 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, q.y), 0.); }
@@ -69,7 +71,10 @@ float plan(vec2 p, out vec3 col){
   return d;
 }
 float ringD(vec2 q, vec2 hb, out float dOut, out float dIn){
-  dOut = sdBox(q, hb + FR - .42) - .42; dIn = sdBox(q, hb + .05 - .20) - .20; return max(dOut, -dIn);
+  dOut = sdBox(q, hb + FR - .42) - .42; dIn = sdBox(q, hb + .05 - .20) - .20;
+  for (int i = 0; i < ${MAXV}; i++){ if (i >= uVoidN) break;            // cells cut out of the outline become part of the frame
+    dIn = max(dIn, .14 - sdBox(q + hb - uVoid[i].xy, uVoid[i].zw - .19)); }
+  return max(dOut, -dIn);
 }
 float frameD(vec3 p){
   vec2 hb = uBoard * .5; float dOut, dIn; float ring = ringD(p.xz - hb, hb, dOut, dIn);
@@ -82,13 +87,77 @@ float frameD(vec3 p){
 }
 float mapD(vec3 p){ return min(bodiesD(p), frameD(p)); }
 
-vec3 nebula(vec2 uv){
-  vec3 c = vec3(.006, .004, .018);
-  for (int i = 0; i < 3; i++){ float f = float(i);
-    vec2 o = vec2(.5 + .42 * sin(uTime * (.11 + .04 * f) + f * 2.1), .5 + .40 * cos(uTime * (.09 + .03 * f) + f * 1.3));
-    vec2 q = uv - o; q.x *= uRes.x / uRes.y; c += uAmb[i] * exp(-dot(q, q) * 5.) * .045; }
+float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 4; i++){ s += a * vnoise(p); p = p * 2.03 + 17.3; a *= .5; } return s; }
+vec3 stars(vec2 uv, float dens){
   vec2 g = floor(uv * uRes / 3.); float h = hash(g);
-  c += vec3(.8, .85, 1.) * step(.9965, h) * (.25 + .75 * abs(sin(uTime * (.6 + h * 30.) + h * 90.))) * .45;
+  return vec3(.8, .85, 1.) * step(dens, h) * (.25 + .75 * abs(sin(uTime * (.6 + h * 30.) + h * 90.))) * .45;
+}
+// One backdrop per chapter. All of them stay dark and keep their detail away from the middle, where the board sits.
+vec3 nebula(vec2 uv){
+  float asp = uRes.x / uRes.y, t = uTime; vec2 q = vec2((uv.x - .5) * asp, uv.y - .5);
+  vec3 c = vec3(.006, .004, .018);
+  if (uBg < .5){                                                          // 0 deep space
+    for (int i = 0; i < 3; i++){ float f = float(i);
+      vec2 o = vec2(.5 + .42 * sin(t * (.11 + .04 * f) + f * 2.1), .5 + .40 * cos(t * (.09 + .03 * f) + f * 1.3));
+      vec2 w = uv - o; w.x *= asp; c += uAmb[i] * exp(-dot(w, w) * 5.) * .045; }
+    c += mix(vec3(.10, .05, .24), vec3(.03, .10, .22), fbm(q * 1.3 + 5.)) * pow(fbm(q * 2.2 + vec2(t * .01, 0.)), 2.5) * .55;
+    c += stars(uv, .9965);
+  } else if (uBg < 1.5){                                                  // 1 aurora over a reactor sky
+    float n = fbm(vec2(q.x * 1.5 + t * .03, q.y * .8 - t * .02) * 2.);
+    float band = exp(-pow((q.y + .34 - (n - .5) * .45) * 4.2, 2.)) + .8 * exp(-pow((q.y - .38 + (n - .5) * .40) * 4.6, 2.));
+    float rays = .55 + .45 * sin(q.x * 38. + n * 14. + t * .35);
+    c = vec3(.003, .008, .014) + mix(vec3(.02, .22, .15), vec3(.10, .05, .32), uv.y) * band * rays * .42;
+    c += stars(uv, .9975) * .7;
+  } else if (uBg < 2.5){                                                  // 2 the limb of a dying star
+    vec2 o = q - vec2(asp * .5 + .30, -.78); float r = length(o), R = .74;
+    float ang = atan(o.x, o.y);
+    c = vec3(.006, .003, .006);
+    c += vec3(.30, .09, .02) * (.20 + .55 * fbm(o * 7. + vec2(t * .02, 0.))) * smoothstep(R + .004, R - .004, r) * .55;
+    c += vec3(.40, .13, .03) * exp(-max(r - R, 0.) * 7.) * step(R, r) * (.55 + .45 * fbm(vec2(ang * 9., r * 4. - t * .06))) * .50;
+    c += vec3(.20, .05, .02) * exp(-max(r - R, 0.) * 2.4) * .035;
+    c += stars(uv, .997) * step(R, r) * .8;
+  } else if (uBg < 3.5){                                                  // 3 light-grid horizon
+    float d = abs(q.y) + .03, z = .9 / d, x = q.x * z;
+    float gx = abs(fract(x * .9) - .5), gz = abs(fract(z * .8 + t * .10) - .5), lw = .012 + .012 * z;
+    float l = max(1. - smoothstep(0., lw, gx), 1. - smoothstep(0., lw, gz));
+    c = vec3(.005, .003, .015) + mix(vec3(.30, .04, .34), vec3(.03, .22, .38), step(0., q.y)) * l * smoothstep(.08, .46, abs(q.y)) * .20;
+    c += vec3(.16, .04, .22) * exp(-abs(q.y) * 7.) * .10 + vec3(.20, .05, .26) * smoothstep(.30, .52, abs(q.y)) * .06;
+    c += stars(uv, .998) * step(q.y, -.1) * .5;
+  } else if (uBg < 4.5){                                                  // 4 station hull panels
+    vec2 p = q * 6.5, rr = vec2(1., 1.732), hh = rr * .5, a = mod(p, rr) - hh, b = mod(p - hh, rr) - hh;
+    vec2 g = dot(a, a) < dot(b, b) ? a : b, id = p - g;
+    float ed = .5 - max(abs(g.x), dot(abs(g), vec2(.5, .866)));
+    float line = smoothstep(.045, .0, ed), pulse = pow(.5 + .5 * sin(hash(id) * 40. + t * .7), 10.);
+    float scan = exp(-pow((q.y - mod(t * .10, 2.6) + 1.3) * 5., 2.));
+    c = vec3(.004, .007, .013) + vec3(.03, .17, .22) * line * (.13 + .55 * scan) + vec3(.05, .26, .32) * pulse * .05 * smoothstep(0., .1, ed);
+    c *= .55 + .45 * smoothstep(.15, .7, length(q));
+  } else if (uBg < 5.5){                                                  // 5 ringed giant
+    vec2 o = q - vec2(asp * .30, -.30); float r = length(o), R = .17;
+    vec2 e = vec2(o.x * .94 + o.y * .34, -o.x * .34 + o.y * .94); float rr = length(vec2(e.x, e.y * 3.6));
+    float ring = smoothstep(.255, .27, rr) * smoothstep(.47, .44, rr) * (.55 + .45 * sin(rr * 190.)) * (.6 + .4 * smoothstep(.33, .36, rr));
+    float disc = smoothstep(R + .003, R - .003, r);
+    float lit = clamp(dot(normalize(vec3(o, sqrt(max(R * R - r * r, 0.)))), normalize(vec3(-.6, -.35, .7))), 0., 1.);
+    vec3 pl = mix(vec3(.10, .05, .16), vec3(.22, .12, .10), fbm(vec2(e.y * 30., e.x * 2.))) * (.04 + .96 * lit) * .55;
+    c = vec3(.005, .004, .015);
+    c += vec3(.26, .20, .16) * ring * .16 * (1. - disc * step(e.y, 0.));
+    c = mix(c, pl + vec3(.26, .20, .16) * ring * .16 * step(0., e.y), disc * (1. - ring * step(0., e.y) * .0));
+    c += vec3(.12, .06, .2) * exp(-max(r - R, 0.) * 14.) * .08;
+    c += stars(uv, .9968) * (1. - disc);
+  } else if (uBg < 6.5){                                                  // 6 data rain
+    vec2 cell = floor(uv * uRes / 13.), f = fract(uv * uRes / 13.);
+    float h = hash(vec2(cell.x, 3.)), y = fract(uv.y * .7 - t * (.03 + .09 * h) + h * 7.);
+    float trail = pow(1. - y, 7.), flick = step(.45, hash(vec2(cell.x, cell.y + floor(t * (1. + 3. * h)))));
+    float dot2 = smoothstep(.46, .30, max(abs(f.x - .5), abs(f.y - .5)));
+    c = vec3(.003, .007, .008) + vec3(.04, .34, .20) * trail * flick * dot2 * step(.5, h) * .20;
+    c += vec3(.02, .10, .08) * exp(-abs(q.y) * 3.) * .05;
+    c *= .5 + .5 * smoothstep(.1, .75, length(q));
+  } else {                                                                // 7 wormhole
+    float r = length(q), a = atan(q.y, q.x), z = .32 / (r + .06);
+    vec2 w = vec2(cos(a + z * .6 + t * .05), sin(a + z * .6 + t * .05));
+    float st = fbm(w * 2.6 + vec2(z * 1.4 - t * .22, z * .7));
+    c = vec3(.005, .004, .018) + mix(vec3(.28, .06, .42), vec3(.05, .22, .48), st) * pow(st, 2.2) * smoothstep(.10, .70, r) * 1.25;
+    c += stars(uv, .998) * .6;
+  }
   vec2 v = uv - .5; return c * (1. - dot(v, v) * .8);
 }
 vec3 envMap(vec3 r){
@@ -337,7 +406,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
       gl = cv.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
       if (!gl) throw new Error('no webgl');
       P.scene = program(SCENE, ['uRes', 'uCen', 'uBoard', 'uRo', 'uFw', 'uRt', 'uUp', 'uF', 'uTime', 'uK', 'uIntro', 'uTop', 'uN', 'uCoreN', 'uGateN', 'uRect', 'uCol', 'uPar', 'uExt', 'uStud',
-        'uCore', 'uCoreCol', 'uGate', 'uGateCol', 'uGateDir', 'uRip', 'uRipCol', 'uTrG', 'uTrT', 'uTrK', 'uTrO', 'uTrD', 'uTrA', 'uTrB', 'uAmb']);
+        'uCore', 'uCoreCol', 'uGate', 'uGateCol', 'uGateDir', 'uRip', 'uRipCol', 'uTrG', 'uTrT', 'uTrK', 'uTrO', 'uTrD', 'uTrA', 'uTrB', 'uAmb', 'uVoid', 'uVoidN', 'uBg']);
       P.bright = program(BRIGHT, ['uT', 'uPx']); P.blur = program(BLUR, ['uT', 'uPx', 'uDir']); P.final = program(FINAL, ['uA', 'uB', 'uPx', 'uTime']);
       const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -389,6 +458,12 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
     L = level; bodies.length = 0; gates.length = 0; parts.length = 0; rips.length = 0; trans.g = -1; trans.body = null;
     for (const g of gateList) gates.push(g);
     if (ambient) amb = ambient;
+    voidN = 0; fV.fill(0);
+    for (const r of maxRects(level.voids || []).slice(0, MAXV)) {       // grow each cut-out into the frame so the two fuse
+      let x0 = r.x - r.hw, x1 = r.x + r.hw, y0 = r.y - r.hh, y1 = r.y + r.hh;
+      if (x0 <= 0) x0 -= .6; if (y0 <= 0) y0 -= .6; if (x1 >= level.w) x1 += .6; if (y1 >= level.h) y1 += .6;
+      fV.set([(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2], voidN++ * 4);
+    }
   }
   function layout(r) { stage = r; }
 
@@ -509,7 +584,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
       const tt = trans.body ? trans.t : 0;
       gl.uniform1f(u.uTrG, trans.g); gl.uniform1f(u.uTrT, tt); gl.uniform1f(u.uTrK, trans.body ? trans.k0 * (1 - tt) * (1 - tt) : 0);
       gl.uniform2fv(u.uTrO, trans.o); gl.uniform2fv(u.uTrD, trans.d); gl.uniform3fv(u.uTrA, trans.a); gl.uniform3fv(u.uTrB, trans.b);
-      gl.uniform3fv(u.uAmb, fAmb);
+      gl.uniform3fv(u.uAmb, fAmb); gl.uniform4fv(u.uVoid, fV); gl.uniform1i(u.uVoidN, voidN); gl.uniform1f(u.uBg, bg);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.activeTexture(gl.TEXTURE0);
       pass(P.bright, fbB.fb, fbB.w, fbB.h); gl.bindTexture(gl.TEXTURE_2D, fbA.tex); gl.uniform1i(P.bright.u.uT, 0); gl.uniform2f(P.bright.u.uPx, 1 / fbB.w, 1 / fbB.h); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -541,7 +616,7 @@ void main(){ vec2 uv = gl_FragCoord.xy * uPx; vec2 c = uv - .5; float ca = dot(c
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 
-  return { init, resize, setLevel, setTilt(t) { TILT = t; }, size() { return [VW, VH]; }, layout, addBody, removeBody, body, bodies, gates, shape, squash, knock, ripple, burst, shakeBy, startTrans, frame, project, pick, BH,
+  return { init, resize, setLevel, setBg(n) { bg = n; }, setTilt(t) { TILT = t; }, size() { return [VW, VH]; }, layout, addBody, removeBody, body, bodies, gates, shape, squash, knock, ripple, burst, shakeBy, startTrans, frame, project, pick, BH,
     lean(x, y) { lean.tx = x; lean.ty = y; },
     set intro(v) { intro = v; }, get intro() { return intro; }, set overlay(f) { overlay = f; }, set level(v) { L = v; }, get ok() { return ok; }, get scale() { return scale; },
     get count() { return bodies.reduce((a, b) => a + b.rects.length, 0); } };

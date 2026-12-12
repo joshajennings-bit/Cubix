@@ -17,7 +17,28 @@ function gen(cfg, R) {
   const ri = (a, b) => a + Math.floor(R() * (b - a + 1));
   const pick = a => a[Math.floor(R() * a.length)];
   const [w, h] = pick(cfg.sizes);
-  const used = new Set(), walls = [];
+  const used = new Set(), walls = [], voids = [];
+  if (cfg.shaped && R() < cfg.shaped) {                    // cut the outline: corners, bites, stairs, an island
+    const cut = (x0, y0, a, b) => { for (let x = x0; x < x0 + a; x++) for (let y = y0; y < y0 + b; y++) if (x >= 0 && y >= 0 && x < w && y < h && !used.has(x + ',' + y)) { used.add(x + ',' + y); voids.push([x, y]); } };
+    const corner = (i, a, b) => cut(i & 1 ? w - a : 0, i & 2 ? h - b : 0, a, b);
+    const stair = i => { const sx = i & 1 ? w - 1 : 0, sy = i & 2 ? h - 1 : 0, dx = i & 1 ? -1 : 1, dy = i & 2 ? -1 : 1; cut(sx, sy, 1, 1); cut(sx + dx, sy, 1, 1); cut(sx, sy + dy, 1, 1); };
+    const kind = pick(['corners', 'corners', 'plus', 'stairs', 'bite', 'bite', 'island', 'ell']);
+    const sz = () => R() < .5 ? [1, 1] : R() < .5 ? [2, 1] : R() < .5 ? [1, 2] : [2, 2];
+    if (kind === 'corners') { const k = ri(1, 3), cs = [0, 1, 2, 3].sort(() => R() - .5).slice(0, k); for (const c of cs) corner(c, ...sz()); }
+    else if (kind === 'plus') { const [a, b] = R() < .5 ? [1, 1] : [2, 2]; for (let c = 0; c < 4; c++) corner(c, Math.min(a, w - 4 >> 1 || 1), Math.min(b, h - 4 >> 1 || 1)); }
+    else if (kind === 'stairs') { const cs = [0, 1, 2, 3].sort(() => R() - .5).slice(0, ri(1, 4)); for (const c of cs) stair(c); }
+    else if (kind === 'bite') { const n = ri(1, 2), sides = ['U', 'D', 'L', 'R'].sort(() => R() - .5).slice(0, n);
+      for (const sd of sides) { const span = sd === 'U' || sd === 'D' ? w : h, len = ri(1, 2), at = ri(1, span - len - 1);
+        if (sd === 'U') cut(at, 0, len, 1); else if (sd === 'D') cut(at, h - 1, len, 1); else if (sd === 'L') cut(0, at, 1, len); else cut(w - 1, at, 1, len); } }
+    else if (kind === 'island') { const a = ri(1, 2), b = ri(1, 2); cut(ri(1, w - a - 1), ri(1, h - b - 1), a, b); if (R() < .5) corner(ri(0, 3), 1, 1); }
+    else { corner(ri(0, 3), ri(2, 3), ri(2, 3)); }
+    // the open cells must stay one connected room
+    const open = []; for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (!used.has(x + ',' + y)) open.push(x + ',' + y);
+    const seen = new Set([open[0]]), q = [open[0]];
+    while (q.length) { const [x, y] = q.pop().split(',').map(Number); for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const k = (x + dx) + ',' + (y + dy); if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h && !used.has(k) && !seen.has(k)) { seen.add(k); q.push(k); } } }
+    if (seen.size !== open.length || !voids.length) return null;
+  }
+  const isVoid = new Set(voids.map(c => c + ''));
   for (let i = ri(cfg.walls[0], cfg.walls[1]); i > 0; i--) {
     const x = ri(0, w - 1), y = ri(0, h - 1);
     if (!used.has(x + ',' + y)) { used.add(x + ',' + y); walls.push([x, y]); }
@@ -65,7 +86,7 @@ function gen(cfg, R) {
       const side = pick(['U', 'D', 'L', 'R']), span = (side === 'U' || side === 'D') ? w : h;
       if (len > span) continue;
       const at = ri(0, span - len);
-      let ok = true; for (let i = at; i < at + len; i++) if (taken[side].has(i)) ok = false;
+      let ok = true; for (let i = at; i < at + len; i++) if (taken[side].has(i) || isVoid.has(side === 'U' ? i + ',0' : side === 'D' ? i + ',' + (h - 1) : side === 'L' ? '0,' + i : (w - 1) + ',' + i)) ok = false;
       if (!ok) continue;
       for (let i = at; i < at + len; i++) taken[side].add(i);
       gates.push(cap == null ? { side, at, len, c } : { side, at, len, c, cap });
@@ -83,6 +104,7 @@ function gen(cfg, R) {
   }
   const L = { w, h, blocks, gates };
   if (walls.length) L.walls = walls;
+  if (voids.length) L.voids = voids;
   return L;
 }
 
@@ -100,11 +122,11 @@ function rate(L, cfg) {
 
 const TIERS = [
   { name: 'Slide', count: 30, chapters: [0], sizes: [[5,5],[5,6]], n: [3,5], walls: [0,2], colors: 3, par: [4,12], extra: 1 },
-  { name: 'Mix',   count: 60, chapters: [1, 2], sizes: [[5,5],[5,6]], n: [4,6], walls: [1,3], colors: 2, merges: [1,2], par: [5,15], extra: 1 },
+  { name: 'Mix',   count: 60, chapters: [1, 2], sizes: [[5,5],[5,6],[6,6]], n: [4,6], walls: [0,3], shaped: .4, colors: 2, merges: [1,2], par: [5,15], extra: 1 },
   { name: 'Pack',  intro: { sizes: [[5,5]], n: [3,4], walls: [0,0], par: [3,5], extra: 0 },
-    count: 60, chapters: [3, 4], sizes: [[5,6],[6,6]], n: [4,6], walls: [1,4], colors: 3, merges: [1,2], caps: .8, par: [6,18], extra: 1 },
+    count: 60, chapters: [3, 4], sizes: [[5,6],[6,6],[6,7]], n: [4,6], walls: [0,3], shaped: .6, colors: 3, merges: [1,2], caps: .8, par: [6,18], extra: 1 },
   { name: 'Peel',  intro: { sizes: [[5,5]], n: [3,3], walls: [0,0], par: [4,6], extra: 0, merges: [0,1] },
-    count: 90, chapters: [5, 6, 7], sizes: [[5,6],[6,6]], n: [4,6], walls: [2,5], colors: 3, merges: [1,2], cores: [1,2], caps: .6, par: [7,20], extra: 2 },
+    count: 90, chapters: [5, 6, 7], sizes: [[5,6],[6,6],[6,7],[7,7]], n: [4,6], walls: [0,4], shaped: .7, colors: 3, merges: [1,2], cores: [1,2], caps: .6, par: [7,20], extra: 2 },
 ];
 
 const HAND = [
@@ -117,7 +139,7 @@ const HAND = [
 // node tools/gen.js pool <tier> <ms> <seed>   collect solvable candidates into a pool file
 // node tools/gen.js select                      pick the final levels from all pool files
 const poolFile = (t, seed) => path.join(__dirname, `../src/.pool-${t}-${seed}.json`);
-const sig = L => JSON.stringify([L.w, L.h, L.blocks, L.gates, L.walls || []]);
+const sig = L => JSON.stringify([L.w, L.h, L.blocks, L.gates, L.walls || [], L.voids || []]);
 
 if (process.argv[2] === 'pool') {
   const t = +process.argv[3], ms = +process.argv[4], seed = +process.argv[5], T = TIERS[t], R = rng(seed);
