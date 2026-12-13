@@ -2,7 +2,7 @@
 
 A 3D colour-block sliding puzzle for phones, in a single HTML file.
 
-240 levels. Swipe a brick and it slides until something stops it. Send every block out through the gate of its own colour. Red, yellow and blue blocks fuse into a new colour when one slides into another, numbered gates seal once they are full, and some blocks carry a core inside a shell.
+480 levels. Swipe a brick and it slides until something stops it. Send every block out through the gate of its own colour. Red, yellow and blue blocks fuse into a new colour when one slides into another, numbered gates seal once they are full, and some blocks carry a core inside a shell.
 
 ## Play
 

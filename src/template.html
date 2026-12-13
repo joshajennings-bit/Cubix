@@ -206,6 +206,14 @@ const CHAPTERS = [
   { name: 'Shells',       blurb: 'Shell first, core second.' },
   { name: 'Cores',        blurb: 'What is inside decides where it ends up.' },
   { name: 'Master Build', blurb: 'Everything at once.' },
+  { name: 'Rails',         blurb: 'Arrow bricks only slide along their arrow.' },
+  { name: 'Cross Traffic', blurb: 'Rails in every direction, and not much room.' },
+  { name: 'Frost',         blurb: 'Frozen bricks wait for others to leave first.' },
+  { name: 'Deep Freeze',   blurb: 'Thaw them in the right order.' },
+  { name: 'Shutters',      blurb: 'Some gates open and close with every move.' },
+  { name: 'Clockwork',     blurb: 'Count your moves; arrive when the gate is open.' },
+  { name: 'Gauntlet',      blurb: 'Rails, frost, shutters and shells together.' },
+  { name: 'Grand Master',  blurb: 'The hardest boards in the box.' },
 ];
 const TIPS = {
   0: ['Swipe a brick. It slides until something stops it, and leaves through a gate of its own colour.',
@@ -214,6 +222,9 @@ const TIPS = {
       'Mixed colours never mix again, so they make safe bumpers.'],
   3: ['The number on a gate is how many squares it still takes. At zero it seals.'],
   5: ['A clear brick with a core sheds its shell at the gate. The core stays behind as a new brick.'],
+  8: ['A brick with an arrow only slides along that arrow.'],
+  10: ['A frozen brick cannot move. Its number drops each time something leaves through a gate. At zero it thaws.'],
+  12: ['A gate with a ring opens and closes with every move you make. A crossed ring is shut right now.'],
 };
 const COL = { r:'#FF3B4E', y:'#FFC61A', b:'#2E7BFF', o:'#FF7A1A', g:'#1FD67A', p:'#A44BFF' };
 const HI  = { r:'#FFA3AC', y:'#FFF0A8', b:'#9CC4FF', o:'#FFC08F', g:'#9CF5C8', p:'#D9B0FF' };
@@ -233,7 +244,7 @@ let save = { stars: [], sound: true };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 if (!Array.isArray(save.stars)) save.stars = [];
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
-const unlocked = i => i === 0 || save.stars[i - 1] > 0 || save.stars[i] > 0;
+const unlocked = i => i === 0 || LEVELS[i - 1].ch !== LEVELS[i].ch || save.stars[i - 1] > 0 || save.stars[i] > 0;   // every chapter's first level is open
 const nextLevel = () => { for (let i = 0; i < LEVELS.length; i++) if (!save.stars[i]) return i; return -1; };
 Sfx.on = save.sound;
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) window.addEventListener(ev, Sfx.unlock, true);
@@ -327,8 +338,15 @@ function buildBodies(animate) {
     const o = Render.addBody({ id: b.id, cells: b.cells, col: LIN[b.c], core: b.k ? LIN[b.k] : null, c: b.c });
     if (animate) dropIn(o, 260 + i * 90, b.c, i, runId);
   });
-  Render.gates.forEach((g, i) => { g.capped = S.caps[i] !== -1; g.target = S.caps[i] === 0 ? .1 : 1; if (!animate) { g.I = g.target; g.open = g.target > .5 ? 1 : 0; } });
+  syncMech(!animate);
   markSel();
+}
+const FROST = c => LIN[c].map((v, i) => v * .50 + [.42, .60, .86][i] * .34);
+// bring gate shutters, frozen colours and rail markers in line with the current state
+function syncMech(instant) {
+  Render.gates.forEach((g, i) => { const G = L.gates[i], shut = G.bl != null && G.bl !== S.ph;
+    g.capped = S.caps[i] !== -1; g.target = (S.caps[i] === 0 || shut) ? .1 : 1; if (instant) { g.I = g.target; g.open = g.target > .5 ? 1 : 0; } });
+  for (const b of S.blocks) { const o = Render.body(b.id); if (!o) continue; o.ax = b.ax; o.ice = b.ice; o.col = b.ice > 0 ? FROST(b.c) : LIN[b.c]; }
 }
 function markSel() { for (const b of Render.bodies) b.sel = (!won && b.id === sel) ? 1 : 0; }
 
@@ -449,6 +467,14 @@ async function doMove(id, d) {
     if (sealed) { gate.target = .1; setTimeout(() => { Sfx.seal(); if (!reduced) Render.shakeBy(dx, dy, .35); }, 90); }
   }
   if (my !== runId) return;
+  for (const b of S.blocks) {                                           // frozen bricks tick down, and thaw at zero
+    const was = prev.blocks.find(x => x.id === b.id), o = Render.body(b.id); if (!was || !o || was.ice <= b.ice) continue;
+    o.vhop += b.ice ? 1.4 : 3; o.glow = b.ice ? .8 : 2.2; o.icePop = performance.now();
+    if (!b.ice) { Sfx.peel(b.c); Render.ripple(o.cx, o.cy, [.5, .7, 1], .9);
+      for (const [x, y] of b.cells) Render.burst(x + .5, y + .5, { n: Math.round(8 * FXN), col: [[.75, .9, 1], WHITE], kind: 'shard', speed: 3.4, up: 4.5, life: 1, size: .11, grav: 13, drag: 1.2, jit: .6 }); }
+    else Sfx.tap();
+  }
+  syncMech(false);
   busy = false; markSel();
   if (!S.blocks.length) return win();
   if (pending) { const q = pending; pending = null; doMove(q.id, q.d); }
@@ -495,6 +521,27 @@ Render.overlay = (ctx, time) => {
     else if (cap === 0) { ctx.save(); ctx.translate(pr.x, pr.y); ctx.scale(pr.s / 100, pr.s / 100); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 6; ctx.lineCap = ctx.lineJoin = 'round';
       ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-3, 7); ctx.lineTo(10, -7); ctx.stroke(); ctx.restore(); }
   });
+  // shutter gates: a ring when open, a crossed ring when shut
+  L.gates.forEach((g, i) => { if (g.bl == null || S.caps[i] === 0) return; const q = Render.gates[i]; if (!q) return;
+    const shut = g.bl !== S.ph, pr = Render.project(q.x - q.dx * .05, .40, q.y - q.dy * .05), off = S.caps[i] > 0 ? .34 * pr.s : 0;
+    ctx.save(); ctx.translate(pr.x - off, pr.y); ctx.scale(pr.s / 100, pr.s / 100); ctx.globalAlpha = a * (shut ? .95 : .75 + .25 * Math.sin(time * 5));
+    ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); if (shut) { ctx.moveTo(-8, -8); ctx.lineTo(8, 8); }
+    ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(16,8,28,.85)'; ctx.stroke(); ctx.lineWidth = 4.5; ctx.strokeStyle = shut ? '#FFD0D0' : '#fff'; ctx.stroke(); ctx.restore(); });
+  // rail arrows and frost counters ride on the bricks
+  for (const b of Render.bodies) { if ((!b.ax && !(b.ice > 0)) || b.matte || b.lift > .6) continue;
+    const near = (px, py) => b.cells.slice().sort((p, q) => Math.hypot(p[0] + .5 - px, p[1] + .5 - py) - Math.hypot(q[0] + .5 - px, q[1] + .5 - py))[0];
+    const at = (c) => [c[0] + .5 + b.ox + b.jx, Render.BH + .13 + b.lift + (b.hop || 0), c[1] + .5 + b.oy + b.jy];
+    const c0 = near(b.cx, b.cy), alpha = a * (b.alpha == null ? 1 : b.alpha);
+    if (b.ax) { const [X, H, Z] = at(c0), [ux, uz] = b.ax === 'h' ? [1, 0] : [0, 1], p = Render.project(X, H, Z), p1 = Render.project(X + ux * .3, H, Z + uz * .3);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p1.y - p.y, p1.x - p.x)); ctx.scale(p.s / 100, p.s / 100); ctx.globalAlpha = alpha;
+      ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(-27, 0); ctx.lineTo(27, 0); ctx.moveTo(-17, -10); ctx.lineTo(-28, 0); ctx.lineTo(-17, 10); ctx.moveTo(17, -10); ctx.lineTo(28, 0); ctx.lineTo(17, 10);
+      ctx.lineWidth = 11; ctx.strokeStyle = 'rgba(16,8,28,.8)'; ctx.stroke(); ctx.lineWidth = 5.5; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore(); }
+    if (b.ice > 0) { const far = b.cells.slice().sort((p, q) => Math.hypot(q[0] - c0[0], q[1] - c0[1]) - Math.hypot(p[0] - c0[0], p[1] - c0[1]))[0];
+      const [X, H, Z] = at(b.ax ? far : c0), p = Render.project(X, H, Z), pop = b.icePop ? Math.max(0, 1 - (now - b.icePop) / 320) : 0, k = p.s * (1 + pop * .6) / 100;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(k, k); ctx.globalAlpha = alpha;
+      ctx.beginPath(); ctx.arc(0, 0, 19, 0, 7); ctx.fillStyle = 'rgba(225,242,255,.95)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,40,80,.8)'; ctx.stroke();
+      ctx.font = '900 26px ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif'; ctx.fillStyle = '#14305E'; ctx.fillText(b.ice, 0, 1.5); ctx.restore(); }
+  }
   ctx.globalAlpha = 1;
   if (hintMv) { const b = Render.body(hintMv.id); if (b) {
     const [dx, dy] = DIRS[hintMv.d], k = reduced ? .1 : (Math.sin(time * 5.2) * .5 + .5) * .3;

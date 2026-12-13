@@ -5,10 +5,13 @@ const Engine = (() => {
   const DIRS = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
 
   function init(L) {
-    return {
-      blocks: L.blocks.map((b, i) => ({ id: i, c: b.c, k: b.k || null, cells: b.cells.map(c => [c[0], c[1]]) })),
+    const S = {
+      // ax: 'h' or 'v' for a brick that only slides along that axis.  ice: gate exits still needed before it thaws.
+      blocks: L.blocks.map((b, i) => ({ id: i, c: b.c, k: b.k || null, ax: b.ax || null, ice: b.ice || 0, cells: b.cells.map(c => [c[0], c[1]]) })),
       caps: L.gates.map(g => (g.cap == null ? -1 : g.cap)),
     };
+    if (L.gates.some(g => g.bl != null)) S.ph = 0;      // shutter gates: gate.bl is the phase (0 or 1) in which it is open; the phase flips every move
+    return S;
   }
   function gateAt(L, side, lane) {
     for (let i = 0; i < L.gates.length; i++) {
@@ -29,7 +32,14 @@ const Engine = (() => {
   // otherwise { state, ev } where ev describes what to animate.
   function move(L, S, bi, d, G) {
     const W = L.w, H = L.h, [dx, dy] = DIRS[d], B = S.blocks[bi];
+    if (B.ice > 0 || (B.ax && (B.ax === 'h') !== (dx !== 0))) return null;
     G = G || grid(L, S);
+    // every move flips the shutter phase; a brick leaving through a gate thaws frozen bricks by one
+    const done = (blocks, caps, ev, thaw) => {
+      if (thaw) blocks = blocks.map(b => b.ice > 0 ? { id: b.id, c: b.c, k: b.k, ax: b.ax, ice: b.ice - 1, cells: b.cells } : b);
+      const state = { blocks, caps }; if (S.ph !== undefined) state.ph = S.ph ^ 1;
+      return { state, ev };
+    };
     let k = 0, out = false, hits = [];
     for (;;) {
       let blocked = false; out = false; hits = [];
@@ -48,7 +58,7 @@ const Engine = (() => {
       let gi = -2, ok = true;
       for (const [x, y] of B.cells) {
         const g = gateAt(L, d, dx ? y : x);
-        if (g < 0 || (gi !== -2 && g !== gi)) { ok = false; break; }
+        if (g < 0 || (gi !== -2 && g !== gi) || (L.gates[g].bl != null && L.gates[g].bl !== S.ph)) { ok = false; break; }
         gi = g;
         let cx = x + dx * (k + 1), cy = y + dy * (k + 1);
         while (cx >= 0 && cy >= 0 && cx < W && cy < H) {
@@ -65,17 +75,16 @@ const Engine = (() => {
           if (cap !== -1) caps[gi] -= n;
           if (B.k) {
             const blocks = S.blocks.slice();
-            blocks[bi] = { id: B.id, c: B.k, k: null, cells: shifted() };
-            return { state: { blocks, caps }, ev: { type: 'peel', id: B.id, d, dist: k, gate: gi, from: B.c } };
+            blocks[bi] = { id: B.id, c: B.k, k: null, ax: B.ax, ice: 0, cells: shifted() };
+            return done(blocks, caps, { type: 'peel', id: B.id, d, dist: k, gate: gi, from: B.c }, true);
           }
-          return { state: { blocks: S.blocks.filter((_, i) => i !== bi), caps },
-                   ev: { type: 'exit', id: B.id, d, dist: k, gate: gi, from: B.c } };
+          return done(S.blocks.filter((_, i) => i !== bi), caps, { type: 'exit', id: B.id, d, dist: k, gate: gi, from: B.c }, true);
         }
       }
     }
 
     if (hits.length && PRIM[B.c] && !B.k) {
-      const can = h => { const o = S.blocks[h]; return PRIM[o.c] && !o.k && o.c !== B.c; };
+      const can = h => { const o = S.blocks[h]; return PRIM[o.c] && !o.k && !o.ice && o.c !== B.c; };
       const t = hits.find(can);
       if (t !== undefined) {
         const oc = S.blocks[t].c;
@@ -84,26 +93,25 @@ const Engine = (() => {
         for (const h of group) cells = cells.concat(S.blocks[h].cells);
         const blocks = [];
         S.blocks.forEach((b, i) => {
-          if (i === bi) blocks.push({ id: B.id, c: MIX[B.c + oc], k: null, cells });
+          if (i === bi) blocks.push({ id: B.id, c: MIX[B.c + oc], k: null, ax: B.ax, ice: 0, cells });
           else if (group.indexOf(i) < 0) blocks.push(b);
         });
-        return { state: { blocks, caps: S.caps },
-                 ev: { type: 'merge', id: B.id, d, dist: k, absorbed: group.map(h => S.blocks[h].id), from: B.c, other: oc } };
+        return done(blocks, S.caps, { type: 'merge', id: B.id, d, dist: k, absorbed: group.map(h => S.blocks[h].id), from: B.c, other: oc });
       }
     }
     if (k === 0) return null;
     const blocks = S.blocks.slice();
-    blocks[bi] = { id: B.id, c: B.c, k: B.k, cells: shifted() };
-    return { state: { blocks, caps: S.caps }, ev: { type: 'slide', id: B.id, d, dist: k } };
+    blocks[bi] = { id: B.id, c: B.c, k: B.k, ax: B.ax, ice: 0, cells: shifted() };
+    return done(blocks, S.caps, { type: 'slide', id: B.id, d, dist: k });
   }
 
   function bkey(b, W) {
-    return b._k || (b._k = b.c + (b.k || '') + b.cells.map(c => c[1] * W + c[0]).sort((p, q) => p - q).join(','));
+    return b._k || (b._k = b.c + (b.k || '') + (b.ax || '') + (b.ice || '') + ':' + b.cells.map(c => c[1] * W + c[0]).sort((p, q) => p - q).join(','));
   }
   function key(L, S) {
     const a = S.blocks.map(b => bkey(b, L.w));
     a.sort();
-    return a.join('|') + '#' + S.caps.join(',');
+    return a.join('|') + '#' + S.caps.join(',') + (S.ph ? '~' : '');
   }
 
   // True when the position can certainly never be cleared (a block has no gate left to use).

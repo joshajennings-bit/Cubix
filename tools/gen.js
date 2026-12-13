@@ -79,6 +79,11 @@ function gen(cfg, R) {
     add(b.c, b.cells.length);
   }
 
+  // New-mechanic bricks: rails (slide along one axis only) and ice (thaws as other bricks leave).
+  if (cfg.rails) { const order = blocks.slice().sort(() => R() - .5); for (let i = ri(cfg.rails[0], cfg.rails[1]); i > 0 && order.length; i--) order.pop().ax = R() < .5 ? 'h' : 'v'; }
+  if (cfg.ice) { const order = blocks.filter(b => !b.k).sort(() => R() - .5);
+    for (let i = ri(cfg.ice[0], cfg.ice[1]); i > 0 && order.length; i--) order.pop().ice = ri(1, Math.min(3, blocks.length - 2)); }
+
   // Gates.
   const gates = [], taken = { U: new Set(), D: new Set(), L: new Set(), R: new Set() };
   const place = (c, len, cap) => {
@@ -89,7 +94,9 @@ function gen(cfg, R) {
       let ok = true; for (let i = at; i < at + len; i++) if (taken[side].has(i) || isVoid.has(side === 'U' ? i + ',0' : side === 'D' ? i + ',' + (h - 1) : side === 'L' ? '0,' + i : (w - 1) + ',' + i)) ok = false;
       if (!ok) continue;
       for (let i = at; i < at + len; i++) taken[side].add(i);
-      gates.push(cap == null ? { side, at, len, c } : { side, at, len, c, cap });
+      const g = cap == null ? { side, at, len, c } : { side, at, len, c, cap };
+      if (cfg.blink && R() < cfg.blink) g.bl = R() < .5 ? 0 : 1;
+      gates.push(g);
       return true;
     }
     return false;
@@ -109,13 +116,16 @@ function gen(cfg, R) {
 }
 
 function rate(L, cfg) {
-  const s = E.solve(L, E.init(L), cfg.cores ? 12000 : 9000);
+  const s = E.solve(L, E.init(L), cfg.limit || (cfg.cores ? 12000 : 9000));
   if (!s || s.limit) return null;
   if (s.moves < cfg.par[0] || s.moves > cfg.par[1]) return null;
   const count = t => s.path.filter(m => m.type === t).length;
   if (cfg.merges && count('merge') < 1) return null;
-  if (cfg.cores && count('peel') < 1) return null;
-  if (cfg.caps && !L.gates.some(g => g.cap != null)) return null;
+  if (cfg.cores && cfg.cores[0] > 0 && count('peel') < 1) return null;
+  if (cfg.caps && cfg.caps >= .6 && !L.gates.some(g => g.cap != null)) return null;
+  if (cfg.rails && !s.path.some(m => L.blocks[m.id].ax)) return null;
+  if (cfg.ice && !L.blocks.some(b => b.ice)) return null;
+  if (cfg.blink && !L.gates.some(g => g.bl != null)) return null;
   if (s.moves < L.blocks.length + (cfg.extra || 0)) return null;
   return s;
 }
@@ -127,13 +137,29 @@ const TIERS = [
     count: 60, chapters: [3, 4], sizes: [[5,6],[6,6],[6,7]], n: [4,6], walls: [0,3], shaped: .6, colors: 3, merges: [1,2], caps: .8, par: [6,18], extra: 1 },
   { name: 'Peel',  intro: { sizes: [[5,5]], n: [3,3], walls: [0,0], par: [4,6], extra: 0, merges: [0,1] },
     count: 90, chapters: [5, 6, 7], sizes: [[5,6],[6,6],[6,7],[7,7]], n: [4,6], walls: [0,4], shaped: .7, colors: 3, merges: [1,2], cores: [1,2], caps: .6, par: [7,20], extra: 2 },
+  // chapters 8+: new mechanics
+  { name: 'Rails', intro: { sizes: [[5,5]], n: [3,4], walls: [0,0], shaped: 0, par: [3,5], extra: 0, merges: [0,1], caps: 0 },
+    count: 60, chapters: [8, 9], sizes: [[5,5],[5,6],[6,6]], n: [4,6], walls: [0,3], shaped: .5, colors: 3, merges: [1,2], caps: .4, rails: [2,4], par: [5,17], extra: 1 },
+  { name: 'Frost', intro: { sizes: [[5,5]], n: [3,4], walls: [0,0], shaped: 0, par: [3,5], extra: 0, merges: [0,1], caps: 0 },
+    count: 60, chapters: [10, 11], sizes: [[5,6],[6,6],[6,7]], n: [4,6], walls: [0,3], shaped: .5, colors: 3, merges: [1,2], caps: .4, ice: [1,2], par: [6,18], extra: 1 },
+  { name: 'Shutter', intro: { sizes: [[5,5]], n: [3,4], walls: [0,0], shaped: 0, par: [3,6], extra: 0, merges: [0,1], caps: 0 },
+    count: 60, chapters: [12, 13], sizes: [[5,6],[6,6],[6,7]], n: [4,6], walls: [0,3], shaped: .5, colors: 3, merges: [1,2], caps: .4, blink: .6, par: [6,18], extra: 1 },
+  { name: 'Gauntlet',
+    count: 60, chapters: [14, 15], sizes: [[6,6],[6,7],[7,7]], n: [4,7], walls: [0,4], shaped: .7, colors: 3, merges: [1,2], cores: [0,1], caps: .5, rails: [1,3], ice: [1,1], blink: .5, par: [7,22], extra: 1, limit: 30000 },
 ];
+const BASE = 4;   // tiers before this one are the original 240 levels, which `extend` leaves untouched
 
 const HAND = [
   { ch: 0, w: 4, h: 4, blocks: [{ c: 'b', cells: [[0,0],[1,0]] }, { c: 'o', cells: [[0,2],[1,2],[0,3],[1,3]] }],
     gates: [{ side: 'R', at: 0, len: 1, c: 'b' }, { side: 'D', at: 2, len: 2, c: 'o' }] },
   { ch: 1, w: 5, h: 5, blocks: [{ c: 'r', cells: [[0,1]] }, { c: 'b', cells: [[4,1]] }, { c: 'g', cells: [[1,4],[2,4]] }],
     gates: [{ side: 'U', at: 3, len: 2, c: 'p' }, { side: 'L', at: 4, len: 1, c: 'g' }] },
+  { ch: 8, w: 5, h: 5, blocks: [{ c: 'r', cells: [[2,2]], ax: 'v' }, { c: 'b', cells: [[0,0],[1,0]], ax: 'h' }],
+    gates: [{ side: 'D', at: 2, len: 1, c: 'r' }, { side: 'R', at: 0, len: 1, c: 'b' }] },
+  { ch: 10, w: 5, h: 5, blocks: [{ c: 'y', cells: [[1,3]] }, { c: 'b', cells: [[3,1]], ice: 1 }],
+    gates: [{ side: 'L', at: 3, len: 1, c: 'y' }, { side: 'U', at: 3, len: 1, c: 'b' }] },
+  { ch: 12, w: 5, h: 5, blocks: [{ c: 'r', cells: [[0,2]] }, { c: 'g', cells: [[2,4]] }],
+    gates: [{ side: 'R', at: 2, len: 1, c: 'r', bl: 1 }, { side: 'L', at: 4, len: 1, c: 'g' }] },
 ];
 
 // node tools/gen.js pool <tier> <ms> <seed>   collect solvable candidates into a pool file
@@ -150,9 +176,11 @@ if (process.argv[2] === 'pool') {
   const all = run(T, ms);
   fs.writeFileSync(poolFile(t, seed), JSON.stringify({ intro, all }));
   console.log(T.name, 'seed', seed, 'accepted', all.length);
-} else if (process.argv[2] === 'select') {
-  const out = [];
+} else if (process.argv[2] === 'select' || process.argv[2] === 'extend') {
+  const ext = process.argv[2] === 'extend', lv = path.join(__dirname, '../src/levels.json');
+  const out = ext ? JSON.parse(fs.readFileSync(lv)).filter(l => l.ch < TIERS[BASE].chapters[0]) : [];
   TIERS.forEach((T, t) => {
+    if (ext ? t < BASE : t >= BASE) return;
     const files = fs.readdirSync(path.join(__dirname, '../src')).filter(f => f.startsWith(`.pool-${t}-`));
     let intro = [], all = [];
     for (const f of files) { const d = JSON.parse(fs.readFileSync(path.join(__dirname, '../src', f))); intro = intro.concat(d.intro); all = all.concat(d.all); }
@@ -161,6 +189,7 @@ if (process.argv[2] === 'pool') {
     const hand = HAND.filter(x => x.ch === T.chapters[0]).map(L => { const s = E.solve(L, E.init(L)); if (!s) throw new Error('hand level unsolvable'); return { L, par: s.moves }; });
     intro.sort((x, y) => x.par - y.par || x.states - y.states); intro = intro.slice(0, 1);
     const want = T.count - hand.length - intro.length, chosen = [];
+    if (!all.length) throw new Error('no pool for ' + T.name);
     if (all.length <= want) chosen.push(...all);
     else for (let i = 0; i < want; i++) { const x = all[Math.floor((all.length - 1) * (0.08 + 0.92 * i / (want - 1)))]; if (!chosen.includes(x)) chosen.push(x); }
     const list = hand.concat(intro, chosen), per = Math.ceil(list.length / T.chapters.length);
@@ -169,4 +198,4 @@ if (process.argv[2] === 'pool') {
   });
   fs.writeFileSync(path.join(__dirname, '../src/levels.json'), '[\n' + out.map(l => JSON.stringify(l)).join(',\n') + '\n]\n');
   console.log('wrote', out.length, 'levels');
-} else console.log('usage: node tools/gen.js pool <tier> <ms> <seed> | select');
+} else console.log('usage: node tools/gen.js pool <tier> <ms> <seed> | select | extend');
